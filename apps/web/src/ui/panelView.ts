@@ -447,6 +447,7 @@ export class PanelView {
     if (!state.offlineMenuOpen) offlineList.hidden = true;
 
     const offlineModes: { id: GameMode; title: string; desc: string; icon: string; accent: string }[] = [
+      { id: 'bot', title: t(loc, 'modeBot'), desc: t(loc, 'modeBotDesc'), icon: ICONS.bot, accent: 'var(--accent-gold)' },
       { id: 'hotseat', title: t(loc, 'modeHotseat'), desc: t(loc, 'modeHotseatDesc'), icon: ICONS.hotseat, accent: 'var(--accent-mint)' },
       { id: 'sandbox', title: t(loc, 'modeSandbox'), desc: t(loc, 'modeSandboxDesc'), icon: ICONS.sandbox, accent: 'var(--accent)' },
     ];
@@ -497,6 +498,27 @@ export class PanelView {
     // Top: Classic / Chess960 variant selector (same style as Timer)
     scroll.appendChild(this.buildVariantGroup(state));
 
+    if (effMode === 'bot') {
+      const diffGrp = document.createElement('div');
+      diffGrp.className = 'field-group';
+      const diffLbl = document.createElement('span');
+      diffLbl.className = 'caption-label';
+      diffLbl.textContent = t(loc, 'botDifficulty');
+      diffGrp.append(
+        diffLbl,
+        makeSegmented<BotDifficulty>(
+          BOT_DIFFICULTIES.map((d) => ({ value: d, label: difficultyLabel(loc, d) })),
+          state.settings.botDifficulty,
+          t(loc, 'botDifficulty'),
+          (v) => {
+            state.settings.botDifficulty = v;
+            this.cb.onSettingsChanged();
+          },
+        ),
+      );
+      scroll.appendChild(diffGrp);
+    }
+
     const timerGroup = document.createElement('div');
     timerGroup.className = 'field-group';
     const timerLbl = document.createElement('span');
@@ -520,6 +542,31 @@ export class PanelView {
     rulesCap.className = 'caption-label';
     rulesCap.textContent = t(loc, 'rules');
     scroll.append(rulesCap, this.buildRulesCard(state, false));
+
+    if (effMode === 'bot') {
+      const sideGrp = document.createElement('div');
+      sideGrp.className = 'field-group';
+      const sideLbl = document.createElement('span');
+      sideLbl.className = 'caption-label';
+      sideLbl.textContent = t(loc, 'side');
+      sideGrp.append(
+        sideLbl,
+        makeSegmented<SidePreference>(
+          [
+            { value: 'auto', label: t(loc, 'sideAuto') },
+            { value: 'white', label: t(loc, 'sideWhite') },
+            { value: 'black', label: t(loc, 'sideBlack') },
+          ],
+          state.settings.botSidePref,
+          t(loc, 'sidePickAria'),
+          (v) => {
+            state.settings.botSidePref = v;
+            this.cb.onSettingsChanged();
+          },
+        ),
+      );
+      scroll.appendChild(sideGrp);
+    }
 
     const modeCap = document.createElement('span');
     modeCap.className = 'caption-label';

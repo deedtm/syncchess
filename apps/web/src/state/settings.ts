@@ -167,7 +167,10 @@ export function loadSettings(): AppSettings {
       autoFlipHotseat: typeof p.autoFlipHotseat === 'boolean' ? p.autoFlipHotseat : true,
       revealP1InSandbox: typeof p.revealP1InSandbox === 'boolean' ? p.revealP1InSandbox : false,
       lastMode:
-        p.lastMode === 'hotseat' || p.lastMode === 'sandbox' || p.lastMode === 'online'
+        p.lastMode === 'hotseat' ||
+        p.lastMode === 'sandbox' ||
+        p.lastMode === 'bot' ||
+        p.lastMode === 'online'
           ? p.lastMode
           : 'online',
       servers,

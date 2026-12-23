@@ -1,6 +1,7 @@
 import { PieceType, type Side, pieceCode } from '@syncchess/core';
 import { type Locale, t } from '../i18n';
 import type { ServerProfile } from '../state/settings';
+import { BOT_AVATAR_SVG } from './botTaunts';
 import { ICONS } from './icons';
 
 function installLightDismissFallback(dialog: HTMLDialogElement): void {
@@ -28,6 +29,10 @@ export class DialogController {
   private readonly gameOverTitle: HTMLElement;
   private readonly gameOverDetail: HTMLElement;
   private readonly gameOverBadge: HTMLElement;
+  private readonly botTauntBox: HTMLElement;
+  private readonly botAvatarEl: HTMLElement;
+  private readonly botNameEl: HTMLElement;
+  private readonly botTextEl: HTMLElement;
   private readonly rematchBtn: HTMLButtonElement;
   private readonly lobbyBtn: HTMLButtonElement;
   private readonly serversDialog: HTMLDialogElement;
@@ -36,6 +41,8 @@ export class DialogController {
   private readonly serverNameInput: HTMLInputElement;
   private readonly serverUrlInput: HTMLInputElement;
   private readonly serverAddError: HTMLElement;
+  private readonly onBotSyllable?: (step: number) => void;
+  private tauntTimer: number | null = null;
   private locale: Locale = 'en';
 
   private promoResolver: ((pt: PieceType | null) => void) | null = null;
@@ -46,13 +53,22 @@ export class DialogController {
     getState: () => { servers: ServerProfile[]; activeId: string };
   } | null = null;
 
-  constructor(handlers: { onRematch: () => void; onLobby: () => void }) {
+  constructor(handlers: {
+    onRematch: () => void;
+    onLobby: () => void;
+    onBotSyllable?: (step: number) => void;
+  }) {
+    this.onBotSyllable = handlers.onBotSyllable;
     this.promoDialog = document.getElementById('promo-dialog') as HTMLDialogElement;
     this.promoChoices = document.getElementById('promo-choices') as HTMLElement;
     this.gameOverDialog = document.getElementById('gameover-dialog') as HTMLDialogElement;
     this.gameOverTitle = document.getElementById('gameover-title') as HTMLElement;
     this.gameOverDetail = document.getElementById('gameover-detail') as HTMLElement;
     this.gameOverBadge = document.getElementById('gameover-badge') as HTMLElement;
+    this.botTauntBox = document.getElementById('gameover-bot-taunt') as HTMLElement;
+    this.botAvatarEl = document.getElementById('gameover-bot-avatar') as HTMLElement;
+    this.botNameEl = document.getElementById('gameover-bot-name') as HTMLElement;
+    this.botTextEl = document.getElementById('gameover-bot-text') as HTMLElement;
     this.rematchBtn = document.getElementById('gameover-rematch') as HTMLButtonElement;
     this.lobbyBtn = document.getElementById('gameover-lobby') as HTMLButtonElement;
     this.serversDialog = document.getElementById('servers-dialog') as HTMLDialogElement;
@@ -102,15 +118,18 @@ export class DialogController {
     });
 
     this.gameOverDialog.addEventListener('close', () => {
+      this.stopBotTaunt();
       this.gameOverDialog.returnValue = '';
     });
 
     this.rematchBtn.addEventListener('click', () => {
+      this.stopBotTaunt();
       this.gameOverDialog.close();
       handlers.onRematch();
     });
 
     this.lobbyBtn.addEventListener('click', () => {
+      this.stopBotTaunt();
       this.gameOverDialog.close();
       handlers.onLobby();
     });
@@ -176,10 +195,62 @@ export class DialogController {
     });
   }
 
-  showGameOver(title: string, detail: string): void {
+  private stopBotTaunt(): void {
+    if (this.tauntTimer !== null) {
+      window.clearTimeout(this.tauntTimer);
+      this.tauntTimer = null;
+    }
+    this.botAvatarEl.classList.remove('is-talking');
+    this.botTextEl.classList.remove('is-typing');
+  }
+
+  showGameOver(
+    title: string,
+    detail: string,
+    botTaunt?: { name: string; text: string },
+  ): void {
+    this.stopBotTaunt();
     this.gameOverBadge.innerHTML = ICONS.trophy;
     this.gameOverTitle.textContent = title;
     this.gameOverDetail.textContent = detail;
+
+    if (botTaunt) {
+      this.botTauntBox.hidden = false;
+      this.botAvatarEl.innerHTML = BOT_AVATAR_SVG;
+      this.botNameEl.textContent = botTaunt.name;
+      const fullText = botTaunt.text;
+      const reduceMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+      if (reduceMotion) {
+        this.botTextEl.textContent = fullText;
+      } else {
+        this.botTextEl.textContent = '';
+        this.botAvatarEl.classList.add('is-talking');
+        this.botTextEl.classList.add('is-typing');
+        let idx = 0;
+        let syllable = 0;
+        const step = () => {
+          if (idx >= fullText.length) {
+            this.stopBotTaunt();
+            return;
+          }
+          const ch = fullText[idx++];
+          this.botTextEl.textContent += ch;
+          if (ch !== ' ' && ch !== '\n' && idx % 2 === 1) {
+            this.onBotSyllable?.(syllable++);
+          }
+          const delay = ch === '.' || ch === '?' || ch === '!' || ch === ',' ? 105 : 32;
+          this.tauntTimer = window.setTimeout(step, delay);
+        };
+        this.tauntTimer = window.setTimeout(step, 140);
+      }
+    } else {
+      this.botTauntBox.hidden = true;
+      this.botTextEl.textContent = '';
+    }
+
     if (!this.gameOverDialog.open) this.gameOverDialog.showModal();
   }
 
@@ -244,6 +315,7 @@ export class DialogController {
   }
 
   closeAll(): void {
+    this.stopBotTaunt();
     if (this.promoDialog.open) this.promoDialog.close();
     if (this.gameOverDialog.open) this.gameOverDialog.close();
     if (this.serversDialog.open) this.serversDialog.close();

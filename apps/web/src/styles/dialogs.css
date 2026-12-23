@@ -206,4 +206,119 @@
     background: var(--bg-card);
     color: var(--text-secondary);
   }
+
+  /* Bot taunt avatar & speech bubble inside Game Over modal */
+  .bot-taunt-box {
+    inline-size: 100%;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    text-align: start;
+    margin-block-start: 0.1rem;
+  }
+
+  .bot-avatar {
+    flex: none;
+    inline-size: 56px;
+    block-size: 56px;
+    color: var(--accent-gold);
+    transform-origin: center bottom;
+  }
+
+  .bot-avatar svg {
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+  }
+
+  .bot-mouth {
+    transform-origin: 32px 45px;
+  }
+
+  @keyframes bot-talk-bob {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    25% { transform: translateY(-2.5px) rotate(-3deg); }
+    75% { transform: translateY(-1px) rotate(3deg); }
+  }
+
+  @keyframes bot-talk-jaw {
+    0%, 100% { transform: scaleY(0.85); }
+    50% { transform: scaleY(1.38); }
+  }
+
+  @keyframes bot-antenna-glow {
+    0%, 100% { opacity: 0.7; }
+    50% { opacity: 1; filter: drop-shadow(0 0 5px var(--accent-gold)); }
+  }
+
+  .bot-avatar.is-talking {
+    animation: bot-talk-bob 0.28s ease-in-out infinite;
+  }
+
+  .bot-avatar.is-talking .bot-mouth {
+    animation: bot-talk-jaw 0.15s ease-in-out infinite;
+  }
+
+  .bot-avatar.is-talking .bot-antenna-dot {
+    animation: bot-antenna-glow 0.35s ease-in-out infinite;
+  }
+
+  .bot-bubble {
+    flex: 1;
+    min-inline-size: 0;
+    position: relative;
+    padding: 0.65rem 0.85rem;
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    border: 1.5px solid color-mix(in oklch, var(--accent-gold) 52%, var(--border-subtle));
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+  }
+
+  .bot-bubble::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: -7px;
+    top: 18px;
+    inline-size: 11px;
+    block-size: 11px;
+    background: var(--bg-card);
+    border-inline-start: 1.5px solid color-mix(in oklch, var(--accent-gold) 52%, var(--border-subtle));
+    border-block-end: 1.5px solid color-mix(in oklch, var(--accent-gold) 52%, var(--border-subtle));
+    transform: rotate(45deg);
+  }
+
+  .bot-bubble-name {
+    font-size: 0.72rem;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--accent-gold);
+  }
+
+  .bot-bubble-text {
+    font-size: 0.9rem;
+    line-height: 1.4;
+    font-weight: 560;
+    color: var(--text-primary);
+    min-block-size: 1.4em;
+    overflow-wrap: anywhere;
+  }
+
+  .bot-bubble-text.is-typing::after {
+    content: "▌";
+    color: var(--accent-gold);
+    margin-inline-start: 2px;
+    animation: bot-antenna-glow 0.6s steps(2, start) infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bot-avatar.is-talking,
+    .bot-avatar.is-talking .bot-mouth,
+    .bot-avatar.is-talking .bot-antenna-dot,
+    .bot-bubble-text.is-typing::after {
+      animation: none;
+    }
+  }
 }

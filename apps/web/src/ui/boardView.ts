@@ -18,6 +18,7 @@ import {
 } from '@syncchess/core';
 import { type Locale, t } from '../i18n';
 import type { GameMode } from '../state/settings';
+import { BOT_MINI_ICON_SVG } from './botTaunts';
 import { ICONS } from './icons';
 
 export interface BoardViewState {
@@ -55,6 +56,7 @@ export interface BoardViewState {
   canCancelTentative: boolean;
   whiteLabel?: string;
   blackLabel?: string;
+  botSide?: Side | null;
   mobileStatusText?: string | null;
   mobileMovesSnippet?: string;
   canUndo?: boolean;
@@ -544,9 +546,17 @@ export class BoardView {
       const meta = document.createElement('div');
       meta.className = 'player-meta';
 
-      const dot = document.createElement('span');
-      dot.className = `player-dot ${side === Side.White ? 'white' : 'black'}`;
-      meta.appendChild(dot);
+      if (state.botSide === side) {
+        const icon = document.createElement('span');
+        icon.className = 'player-bot-icon';
+        icon.innerHTML = BOT_MINI_ICON_SVG;
+        icon.setAttribute('aria-hidden', 'true');
+        meta.appendChild(icon);
+      } else {
+        const dot = document.createElement('span');
+        dot.className = `player-dot ${side === Side.White ? 'white' : 'black'}`;
+        meta.appendChild(dot);
+      }
 
       const name = document.createElement('span');
       name.className = 'player-name';

@@ -121,6 +121,15 @@
     background: #1d2129;
   }
 
+  .player-bot-icon {
+    inline-size: 20px;
+    block-size: 20px;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    color: var(--accent-gold);
+  }
+
   .player-name {
     font-weight: 600;
     font-size: 0.92rem;

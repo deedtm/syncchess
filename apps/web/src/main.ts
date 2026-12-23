@@ -57,6 +57,7 @@ import {
   saveSettings,
 } from './state/settings';
 import { BoardView } from './ui/boardView';
+import { type BotTauntReason, pickBotWinTaunt } from './ui/botTaunts';
 import { DialogController } from './ui/dialogs';
 import { type InGameTab, type LobbyScreen, type OnlineSubView, PanelView } from './ui/panelView';
 
@@ -223,6 +224,7 @@ class SyncChessApp {
     this.dialogs = new DialogController({
       onRematch: () => this.handleRematch(),
       onLobby: () => this.exitToLobby(),
+      onBotSyllable: (step) => this.sound.playBotSyllable(step),
     });
     this.dialogs.setLocale(this.settings.locale);
 
@@ -1109,8 +1111,51 @@ class SyncChessApp {
         this.renderAll();
         const title = formatGameResult(packet.result, loc);
         const detail = formatGameResultDetail(packet.result, loc);
-        this.announce(`${title} ${detail}`);
-        this.dialogs.showGameOver(title, detail);
+
+        const activeBotSide =
+          this.matchMode === 'bot'
+            ? this.botOpponentSide
+            : this.matchMode === 'online'
+              ? this.onlineBotSide
+              : null;
+        const botDiff =
+          this.matchMode === 'bot'
+            ? this.settings.botDifficulty
+            : this.matchMode === 'online'
+              ? this.onlineBotDifficulty
+              : null;
+        const whiteWon =
+          packet.result === GameResult.WhiteWinsCheckmate ||
+          packet.result === GameResult.WhiteWinsKingCaptured ||
+          packet.result === GameResult.WhiteWinsTimeout ||
+          packet.result === GameResult.WhiteWinsResign;
+        const blackWon =
+          packet.result === GameResult.BlackWinsCheckmate ||
+          packet.result === GameResult.BlackWinsKingCaptured ||
+          packet.result === GameResult.BlackWinsTimeout ||
+          packet.result === GameResult.BlackWinsResign;
+        const botWon =
+          activeBotSide !== null &&
+          ((activeBotSide === Side.White && whiteWon) || (activeBotSide === Side.Black && blackWon));
+
+        let botTaunt: { name: string; text: string } | undefined;
+        if (botWon && botDiff) {
+          const reason: BotTauntReason =
+            packet.result === GameResult.WhiteWinsResign ||
+            packet.result === GameResult.BlackWinsResign
+              ? 'resign'
+              : packet.result === GameResult.WhiteWinsTimeout ||
+                  packet.result === GameResult.BlackWinsTimeout
+                ? 'timeout'
+                : 'win';
+          botTaunt = {
+            name: `${t(loc, 'bot')} · ${difficultyLabel(loc, botDiff)}`,
+            text: pickBotWinTaunt(loc, reason),
+          };
+        }
+
+        this.announce(botTaunt ? `${title} ${detail} ${botTaunt.text}` : `${title} ${detail}`);
+        this.dialogs.showGameOver(title, detail, botTaunt);
         break;
       }
       case 'error': {
@@ -1669,6 +1714,7 @@ class SyncChessApp {
         !isGameOver(this.activeResult()),
       whiteLabel,
       blackLabel,
+      botSide: isBot ? this.botOpponentSide : isOnline ? this.onlineBotSide : null,
       mobileStatusText,
       mobileMovesSnippet,
       canUndo:
