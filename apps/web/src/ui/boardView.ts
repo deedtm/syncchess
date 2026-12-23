@@ -775,6 +775,12 @@ export class BoardView {
           state.board.koBanSquare[state.activeTurnSide] === sq
         ) {
           cell.classList.add('is-ko-banned');
+          const badge = document.createElement('span');
+          badge.className = 'ko-badge';
+          badge.setAttribute('aria-hidden', 'true');
+          badge.innerHTML =
+            '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><line x1="5.2" y1="14.8" x2="14.8" y2="5.2"/></svg>';
+          cell.appendChild(badge);
         }
 
         if (col === 0) {

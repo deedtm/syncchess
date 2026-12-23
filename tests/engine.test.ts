@@ -278,6 +278,41 @@ describe('SyncChess pure TS core engine', () => {
     expect(validateMove(rNext.nextState, Side.White, mk('e4', 'd5'), stayKo)).not.toBeNull();
   });
 
+  it('15c. Rule 8b mandatory swap Ko-ban: forbids recapturing swapped square for 1 round (FEN & Zobrist)', () => {
+    const swapKo: RuleConfig = {
+      ...defaultRuleConfig(),
+      directSwap: DirectSwapRule.SwapPlaces,
+    };
+
+    // White rook d4 swaps with Black rook d5; White knight c3 can also attack d4 after the swap
+    const b = BoardState.fromFen('4k3/8/8/3r4/3R4/2N5/8/4K3 w - - 0 1');
+    const rSwap = resolveRound(b, mk('d4', 'd5'), mk('d5', 'd4'), swapKo);
+    expect(rSwap.nextState.at(squareFromString('d5'))).toEqual({ side: Side.White, type: PieceType.Rook });
+    expect(rSwap.nextState.at(squareFromString('d4'))).toEqual({ side: Side.Black, type: PieceType.Rook });
+    // After swap, White cannot capture d4 (where Black landed) and Black cannot capture d5 (where White landed)
+    expect(rSwap.nextState.koBanSquare).toEqual([squareFromString('d4'), squareFromString('d5')]);
+    expect(rSwap.nextState.hash).not.toBe(b.hash);
+
+    const fen = rSwap.nextState.toFen();
+    expect(fen).toContain('ko:d4,d5');
+    const restored = BoardState.fromFen(fen);
+    expect(restored.koBanSquare).toEqual([squareFromString('d4'), squareFromString('d5')]);
+    expect(restored.hash).toBe(rSwap.nextState.hash);
+
+    // Recapturing the swapped square is illegal for either side (by rook or another piece)
+    expect(validateMove(rSwap.nextState, Side.White, mk('d5', 'd4'), swapKo)).toBeNull();
+    expect(validateMove(rSwap.nextState, Side.White, mk('c3', 'd4'), swapKo)).toBeNull();
+    expect(validateMove(rSwap.nextState, Side.Black, mk('d4', 'd5'), swapKo)).toBeNull();
+    // Moving elsewhere remains legal
+    expect(validateMove(rSwap.nextState, Side.White, mk('d5', 'e5'), swapKo)).not.toBeNull();
+
+    // After 1 round of other moves, Ko-ban clears and capture is legal again
+    const rNext = resolveRound(rSwap.nextState, mk('c3', 'b1'), mk('e8', 'f8'), swapKo);
+    expect(rNext.nextState.koBanSquare).toEqual([-1, -1]);
+    expect(validateMove(rNext.nextState, Side.White, mk('d5', 'd4'), swapKo)).not.toBeNull();
+    expect(validateMove(rNext.nextState, Side.Black, mk('d4', 'd5'), swapKo)).not.toBeNull();
+  });
+
   it('16. Rule 8c self-capture: DestroyAllThree vs SelfCapturerSurvives', () => {
     const r3Cfg: RuleConfig = {
       ...defaultRuleConfig(),
@@ -876,6 +911,13 @@ describe('SyncChess pure TS core engine', () => {
         w: ['d4', 'd5'],
         b: ['d5', 'd4'],
         rules: { ...defaultRuleConfig(), directSwap: DirectSwapRule.StayInPlace },
+      },
+      {
+        name: '8b swap + Ko-ban',
+        fen: '4k3/8/8/3r4/3R4/8/8/4K3 w - - 0 1',
+        w: ['d4', 'd5'],
+        b: ['d5', 'd4'],
+        rules: { ...defaultRuleConfig(), directSwap: DirectSwapRule.SwapPlaces },
       },
       {
         name: '8a delayed king attack',

@@ -177,7 +177,7 @@ const EN = {
   help4Title: 'Optional rules',
   help4Body:
     '• Delayed king attack — if only one side attacks the enemy king, the opponent moves first; a captured or blocked attacker is cancelled.\n' +
-    '• Head-on swap — on direct square swap, pieces destroy each other, bounce back, or swap places. Bounce always forbids either side from capturing the bounced square on the next round (Ko rule).\n' +
+    '• Head-on swap — on direct square swap, pieces destroy each other, bounce back, or swap places. Both Bounce and Swap forbid either side from capturing the bounced/swapped square on the next round (Ko rule).\n' +
     '• Self-capture threatened — you may capture a threatened friendly piece (except the king); in a 3-piece clash either all 3 die or only 2 die (your attacker survives).\n' +
     '• Chess960 (Fischer Random) — separate mode with 960 symmetric starting setups; castle by dragging your king onto your rook (or onto g/c).\n' +
     '• Cancel move before reply — take back your tentative move while the opponent has not answered yet.',
@@ -205,7 +205,7 @@ const EN = {
   ruleNote960: '• Chess960: randomized setup; castle king onto rook (or g/c).',
   ruleNoteDelayed: '• Delayed king attack runs after opponent move; captured or blocked pieces cancel.',
   ruleNoteBounce: '• Direct swap bounces pieces home and forbids recapturing the bounced square next round (Ko).',
-  ruleNoteSwap: '• Direct swap lets pieces safely exchange squares.',
+  ruleNoteSwap: '• Direct swap lets pieces safely exchange squares and forbids recapturing the swapped square next round (Ko).',
   ruleNoteSelf2: '• Self-capture threatened: in a clash, stationary piece & enemy die while your attacker survives.',
   ruleNoteSelf3: '• Self-capture threatened: in a clash, all 3 pieces are destroyed.',
   ruleNoteCancelYes: '• You can cancel your move before the opponent responds.',
@@ -393,7 +393,7 @@ const RU: Record<I18nKey, string> = {
   help4Title: 'Дополнительные правила',
   help4Body:
     '• Удар короля вторым ходом — если только одна сторона бьёт короля, сначала ходит соперник; убитая или перекрытая фигура отменяется.\n' +
-    '• Лобовой обмен — при прямом обмене клетками фигуры гибнут, отскакивают или меняются местами. При отскоке на следующий раунд обоим игрокам обязательно запрещено бить фигуру, с которой случился отскок (нужен иной ход).\n' +
+    '• Лобовой обмен — при прямом обмене клетками фигуры гибнут, отскакивают или меняются местами. И при отскоке, и при обмене на следующий раунд обоим игрокам обязательно запрещено бить фигуру, с которой случился отскок/обмен (нужен иной ход).\n' +
     '• Свои под боем — союзную фигуру под атакой (кроме короля) можно побить самому; при встречном взятии гибнут все 3 фигуры или только 2 (стоявшая и враг гибнут, а своя атакующая выживает).\n' +
     '• Шахматы 960 (Фишера) — отдельный режим со случайной расстановкой из 960 позиций. Рокировка выполняется королём на свою ладью (или на g/c).\n' +
     '• Отмена хода до ответа соперника — позволяет забрать назад свой неокончательный ход, пока соперник ещё не ответил.',
@@ -421,7 +421,7 @@ const RU: Record<I18nKey, string> = {
   ruleNote960: '• Шахматы 960: случайная расстановка фигур; рокировка — королём на свою ладью (или на g/c).',
   ruleNoteDelayed: '• Удар по королю идёт после хода соперника; убитая или перекрытая фигура отменяется.',
   ruleNoteBounce: '• При прямом обмене фигуры отскакивают на свои места; на следующий раунд обоим игрокам запрещено бить фигуру, с которой произошёл отскок.',
-  ruleNoteSwap: '• При прямом обмене клетками фигуры меняются местами.',
+  ruleNoteSwap: '• При прямом обмене клетками фигуры меняются местами; на следующий раунд обоим игрокам запрещено бить фигуру, с которой произошёл обмен.',
   ruleNoteSelf2: '• Союзную фигуру под боем можно побить самому: при встречном взятии гибнут стоявшая фигура и враг, а своя атакующая выживает.',
   ruleNoteSelf3: '• Союзную фигуру под боем можно побить самому; при встречном взятии гибнут все 3 фигуры.',
   ruleNoteCancelYes: '• Свой ход можно отменить, пока соперник ещё не ответил.',

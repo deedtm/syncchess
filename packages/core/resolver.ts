@@ -590,6 +590,9 @@ function resolveRoundInternal(
       res.events |= EventFlags.WhiteSwerved | EventFlags.BlackSwerved;
       res.swerveSq = wMove.from;
       res.swerveSq2 = bMove.from;
+      // Mandatory Ko-ban: after swapping A <-> B, White is at B (bMove.from) and Black is at A (wMove.from);
+      // neither side may capture the swapped opponent square on the next round.
+      next.koBanSquare = [wMove.from, bMove.from];
     } else {
       wAlive = false;
       bAlive = false;

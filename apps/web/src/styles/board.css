@@ -166,50 +166,31 @@
 
   .bot-speech-popover {
     position: absolute;
-    inset-inline-start: 0.65rem;
-    max-inline-size: min(360px, calc(100% - 1.3rem));
+    inset-inline: 0;
+    max-inline-size: 100%;
+    min-block-size: 48px;
     z-index: 30;
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 0.65rem;
-    padding: 0.6rem 0.75rem;
-    border-radius: var(--radius-lg);
-    background: color-mix(in oklch, var(--bg-panel) 95%, transparent);
+    padding: 0.45rem 0.7rem;
+    border-radius: var(--radius-md);
+    background: color-mix(in oklch, var(--bg-panel) 96%, transparent);
     border: 1.5px solid color-mix(in oklch, var(--accent-mint) 55%, var(--border-strong));
-    box-shadow: var(--shadow-elevated);
+    box-shadow: var(--shadow-soft);
     backdrop-filter: blur(10px);
     cursor: pointer;
     animation: bot-pop-in 180ms var(--ease-smooth);
   }
 
   .bot-speech-popover.is-top {
-    top: 8px;
+    top: auto;
+    bottom: calc(100% + 6px);
   }
 
   .bot-speech-popover.is-bottom {
-    bottom: 8px;
-  }
-
-  .bot-speech-popover::before {
-    content: "";
-    position: absolute;
-    left: 24px;
-    inline-size: 10px;
-    block-size: 10px;
-    background: var(--bg-panel);
-    transform: rotate(45deg);
-  }
-
-  .bot-speech-popover.is-top::before {
-    top: -6px;
-    border-inline-start: 1.5px solid color-mix(in oklch, var(--accent-mint) 55%, var(--border-strong));
-    border-block-start: 1.5px solid color-mix(in oklch, var(--accent-mint) 55%, var(--border-strong));
-  }
-
-  .bot-speech-popover.is-bottom::before {
-    bottom: -6px;
-    border-inline-end: 1.5px solid color-mix(in oklch, var(--accent-mint) 55%, var(--border-strong));
-    border-block-end: 1.5px solid color-mix(in oklch, var(--accent-mint) 55%, var(--border-strong));
+    bottom: auto;
+    top: calc(100% + 6px);
   }
 
   .bot-avatar {
@@ -501,11 +482,36 @@
   .sq.is-ko-banned::after {
     content: "";
     position: absolute;
-    inset: 7%;
-    border-radius: 999px;
-    border: clamp(2px, 0.7cqi, 4px) dashed color-mix(in oklch, var(--accent-gold) 88%, transparent);
+    inset: 0;
+    background: repeating-linear-gradient(
+      -45deg,
+      color-mix(in oklch, var(--accent-gold) 20%, transparent) 0 6px,
+      transparent 6px 12px
+    );
+    box-shadow: inset 0 0 0 clamp(2px, 0.55cqi, 3px) color-mix(in oklch, var(--accent-gold) 85%, transparent);
     pointer-events: none;
     z-index: 3;
+  }
+
+  .ko-badge {
+    position: absolute;
+    inset-block-start: 4%;
+    inset-inline-end: 4%;
+    inline-size: 24%;
+    block-size: 24%;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: oklch(14% 0.02 260 / 0.86);
+    color: var(--accent-gold);
+    box-shadow: 0 1px 4px oklch(0% 0 0 / 0.45);
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  .ko-badge svg {
+    inline-size: 76%;
+    block-size: 76%;
   }
 
   /* Unfinalized move preview: faint origin vs clearer translucent destination (zero boxes, zero arrows) */
@@ -879,33 +885,17 @@
     }
   }
 
-  /* Mobile: anchor speech bubble outside the board frame covering only the bot's bar (0px board & top-bar overlap) */
+  /* Mobile: match player-bar horizontal inset & slightly tighter sizing */
   @media (max-width: 920px) {
     .bot-speech-popover {
       inset-inline: 0.45rem;
-      max-inline-size: none;
-      padding: 0.5rem 0.7rem;
+      padding: 0.45rem 0.65rem;
       gap: 0.55rem;
-      box-shadow: var(--shadow-soft);
-    }
-
-    .bot-speech-popover::before {
-      display: none;
-    }
-
-    .bot-speech-popover.is-top {
-      top: auto;
-      bottom: calc(100% + 6px);
-    }
-
-    .bot-speech-popover.is-bottom {
-      bottom: auto;
-      top: calc(100% + 6px);
     }
 
     .bot-speech-popover .bot-avatar {
-      inline-size: 40px;
-      block-size: 40px;
+      inline-size: 38px;
+      block-size: 38px;
     }
 
     .bot-bubble-text {
