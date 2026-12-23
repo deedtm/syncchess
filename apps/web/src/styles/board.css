@@ -1,6 +1,6 @@
 @layer components {
   .board-column {
-    inline-size: min(100%, 720px, calc(100dvh - 160px));
+    inline-size: min(100%, 720px, calc(100dvh - 176px));
     display: flex;
     flex-direction: column;
     gap: 0.5rem;

@@ -56,12 +56,6 @@ import { BoardView } from './ui/boardView';
 import { DialogController } from './ui/dialogs';
 import { type InGameTab, type LobbyScreen, PanelView } from './ui/panelView';
 
-// Conditional polyfill for native <input type="checkbox" switch> per Modern Web Guidance
-if (!('switch' in HTMLInputElement.prototype)) {
-  void import('input-switch-polyfill/input-switch-polyfill.css');
-  void import('input-switch-polyfill');
-}
-
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
@@ -814,6 +808,7 @@ class SyncChessApp {
 
         this.phase = 'ingame';
         this.inGameTab = 'journal';
+        this.mobileDrawerOpen = false;
         this.replayRoundIdx = null;
         this.clearSelection();
         this.stagedConfirmMove = null;
@@ -857,6 +852,7 @@ class SyncChessApp {
           this.waitingRoomCode = null;
           this.phase = 'ingame';
           this.inGameTab = 'journal';
+          this.mobileDrawerOpen = false;
           this.replayRoundIdx = null;
           this.clearSelection();
           this.lastClockTs = performance.now();

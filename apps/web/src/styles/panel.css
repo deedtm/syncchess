@@ -16,6 +16,7 @@
     flex-direction: column;
     gap: 0.9rem;
     padding-inline-end: 0.25rem;
+    padding-block-end: 0.35rem;
   }
 
   .panel-header {
@@ -285,11 +286,73 @@
   }
 
   .switch-row input[type="checkbox"][switch] {
-    accent-color: var(--accent);
-    margin: 0;
+    appearance: none;
+    -webkit-appearance: none;
+    inline-size: 40px;
+    block-size: 22px;
+    border-radius: 999px;
+    background: var(--bg-panel);
+    border: 1.5px solid var(--border-strong);
+    position: relative;
     cursor: pointer;
     flex: none;
-    font-size: 1.05rem;
+    margin: 0;
+    transition: background-color 150ms var(--ease-smooth), border-color 150ms var(--ease-smooth);
+  }
+
+  .switch-row input[type="checkbox"][switch]::before {
+    content: "";
+    position: absolute;
+    inline-size: 16px;
+    block-size: 16px;
+    border-radius: 999px;
+    top: 50%;
+    inset-inline-start: 2px;
+    transform: translateY(-50%);
+    background: var(--text-secondary);
+    transition: transform 150ms var(--ease-smooth), background-color 150ms var(--ease-smooth);
+  }
+
+  .switch-row input[type="checkbox"][switch]:checked {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .switch-row input[type="checkbox"][switch]:checked::before {
+    transform: translate(18px, -50%);
+    background: var(--accent-ink);
+  }
+
+  .switch-row input[type="checkbox"][switch]:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .switch-row input[type="checkbox"][switch],
+    .switch-row input[type="checkbox"][switch]::before {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .switch-row input[type="checkbox"][switch] {
+      border-color: CanvasText;
+      background: Canvas;
+    }
+
+    .switch-row input[type="checkbox"][switch]::before {
+      background: CanvasText;
+    }
+
+    .switch-row input[type="checkbox"][switch]:checked {
+      background: Highlight;
+      border-color: Highlight;
+    }
+
+    .switch-row input[type="checkbox"][switch]:checked::before {
+      background: HighlightText;
+    }
   }
 
   /* Segmented controls */

@@ -104,6 +104,7 @@ function makeSwitchRow(
   input.type = 'checkbox';
   input.id = id;
   input.setAttribute('switch', '');
+  input.setAttribute('role', 'switch');
   input.checked = checked;
   input.addEventListener('change', () => onChange(input.checked));
 
