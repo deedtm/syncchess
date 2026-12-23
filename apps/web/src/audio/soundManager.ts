@@ -86,39 +86,82 @@ export class SoundManager {
     }
   }
 
-  playBotSyllable(step: number): void {
+  playBotSyllable(step: number, ch = ''): void {
     if (!this.enabled) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     try {
       const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const filter = ctx.createBiquadFilter();
-      const gain = ctx.createGain();
+      const lower = ch.toLowerCase();
+      const isVowel = 'aeiouаеёиоуыэюя'.includes(lower);
+      const isExcite = ch === '?' || ch === '!' || ch === ')';
+      const dur = isVowel ? 0.078 : 0.062;
 
-      // Playful Undertale/Animal-Crossing-like "bla-bla-bla" blip
-      const pattern = [0, 5, 2, 7, 4, 9, 3, 6];
-      const semitone = pattern[step % pattern.length];
-      const jitter = (Math.random() - 0.5) * 34;
-      const freq = 255 * Math.pow(2, semitone / 12) + jitter;
+      // Dual oscillator (saw + triangle sub) for a punchy cartoon "bla-bla-bla" voice
+      const oscMain = ctx.createOscillator();
+      const oscSub = ctx.createOscillator();
+      const mixSub = ctx.createGain();
+      const form1 = ctx.createBiquadFilter();
+      const form2 = ctx.createBiquadFilter();
+      const gain1 = ctx.createGain();
+      const gain2 = ctx.createGain();
+      const master = ctx.createGain();
 
-      osc.type = step % 3 === 0 ? 'sawtooth' : 'triangle';
-      osc.frequency.setValueAtTime(freq, now);
-      osc.frequency.exponentialRampToValueAtTime(freq * (step % 2 === 0 ? 1.16 : 0.88), now + 0.045);
+      const notes = [0, 4, 7, 2, 9, 5, 11, 3];
+      const semi = notes[step % notes.length];
+      const jitter = (Math.random() - 0.5) * 42;
+      const base = 240 * Math.pow(2, semi / 12) + jitter + (isExcite ? 55 : 0);
 
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(720 + ((step * 210) % 820), now);
-      filter.Q.value = 3.2;
+      oscMain.type = 'sawtooth';
+      oscSub.type = 'triangle';
+      oscMain.frequency.setValueAtTime(base * 0.84, now);
+      oscMain.frequency.exponentialRampToValueAtTime(base * 1.18, now + dur * 0.35);
+      oscMain.frequency.exponentialRampToValueAtTime(base * (isExcite ? 1.24 : 0.9), now + dur);
 
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.095, now + 0.004);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.052);
+      oscSub.frequency.setValueAtTime(base * 0.5, now);
+      oscSub.frequency.exponentialRampToValueAtTime(base * 0.58, now + dur * 0.4);
+      oscSub.frequency.exponentialRampToValueAtTime(base * 0.45, now + dur);
 
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.056);
+      // Cycle vowel formants (F1/F2) for recognizable "ba / ble / bo / bu / bi" chatter
+      const vowels: readonly [number, number][] = [
+        [720, 1320],
+        [520, 1920],
+        [440, 1240],
+        [640, 1680],
+        [840, 2220],
+      ];
+      const [f1, f2] = vowels[step % vowels.length];
+
+      form1.type = 'bandpass';
+      form1.frequency.setValueAtTime(f1, now);
+      form1.Q.value = 3.8;
+      gain1.gain.value = 0.95;
+
+      form2.type = 'bandpass';
+      form2.frequency.setValueAtTime(f2, now);
+      form2.Q.value = 5.0;
+      gain2.gain.value = 0.65;
+
+      mixSub.gain.value = 0.36;
+
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.linearRampToValueAtTime(0.22, now + 0.005);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.012);
+
+      oscMain.connect(form1);
+      oscMain.connect(form2);
+      oscSub.connect(mixSub);
+      mixSub.connect(form1);
+      form1.connect(gain1);
+      form2.connect(gain2);
+      gain1.connect(master);
+      gain2.connect(master);
+      master.connect(ctx.destination);
+
+      oscMain.start(now);
+      oscSub.start(now);
+      oscMain.stop(now + dur + 0.018);
+      oscSub.stop(now + dur + 0.018);
     } catch {
       // Ignore Web Audio errors in restricted environments
     }

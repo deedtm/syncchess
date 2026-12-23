@@ -123,12 +123,17 @@
   }
 
   .player-bot-icon {
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: 28px;
+    block-size: 28px;
     display: inline-grid;
     place-items: center;
     flex: none;
     color: var(--accent-mint);
+  }
+
+  .player-bot-icon svg {
+    inline-size: 100%;
+    block-size: 100%;
   }
 
   /* Floating non-jumping in-game bot speech bubble */
@@ -178,11 +183,11 @@
   }
 
   .bot-speech-popover.is-top {
-    top: 56px;
+    top: 8px;
   }
 
   .bot-speech-popover.is-bottom {
-    bottom: 56px;
+    bottom: 8px;
   }
 
   .bot-speech-popover::before {
@@ -211,6 +216,7 @@
     flex: none;
     inline-size: 48px;
     block-size: 48px;
+    color: var(--accent-mint);
     transform-origin: center bottom;
   }
 
@@ -221,7 +227,7 @@
   }
 
   .bot-mouth {
-    transform-origin: 32px 46px;
+    transform-origin: 20px 27.5px;
   }
 
   .bot-avatar.is-talking {
@@ -865,6 +871,46 @@
       block-size: 32px;
       min-inline-size: 32px;
       min-block-size: 32px;
+    }
+
+    .player-bot-icon {
+      inline-size: 24px;
+      block-size: 24px;
+    }
+  }
+
+  /* Mobile: anchor speech bubble outside the board frame covering only the bot's bar (0px board & top-bar overlap) */
+  @media (max-width: 920px) {
+    .bot-speech-popover {
+      inset-inline: 0.45rem;
+      max-inline-size: none;
+      padding: 0.5rem 0.7rem;
+      gap: 0.55rem;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .bot-speech-popover::before {
+      display: none;
+    }
+
+    .bot-speech-popover.is-top {
+      top: auto;
+      bottom: calc(100% + 6px);
+    }
+
+    .bot-speech-popover.is-bottom {
+      bottom: auto;
+      top: calc(100% + 6px);
+    }
+
+    .bot-speech-popover .bot-avatar {
+      inline-size: 40px;
+      block-size: 40px;
+    }
+
+    .bot-bubble-text {
+      font-size: 0.82rem;
+      line-height: 1.3;
     }
   }
 }

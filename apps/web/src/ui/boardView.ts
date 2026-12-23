@@ -18,7 +18,7 @@ import {
 } from '@syncchess/core';
 import { type Locale, t } from '../i18n';
 import type { GameMode } from '../state/settings';
-import { BOT_AVATAR_SVG, BOT_MINI_ICON_SVG } from './botTaunts';
+import { BOT_ICON_SVG } from './botTaunts';
 import { ICONS } from './icons';
 
 export interface BoardViewState {
@@ -79,7 +79,7 @@ export interface BoardCallbacks {
   onLobby960?: () => void;
   onLobbyClear: () => void;
   onToggleSandboxMode?: () => void;
-  onBotSyllable?: (step: number) => void;
+  onBotSyllable?: (step: number, ch?: string) => void;
   onConfirmStaged: () => void;
   onCancelStaged: () => void;
   onCancelTentative: () => void;
@@ -228,8 +228,9 @@ export class BoardView {
     bubble.append(this.botSpeechNameEl, this.botSpeechTextEl);
     this.botSpeechEl.append(this.botAvatarEl, bubble);
     this.botSpeechEl.addEventListener('click', () => this.hideBotSpeech());
+    this.boardFrameEl.appendChild(this.botSpeechEl);
 
-    this.columnEl.append(this.topBarEl, this.boardFrameEl, this.bottomBarEl, this.botSpeechEl);
+    this.columnEl.append(this.topBarEl, this.boardFrameEl, this.bottomBarEl);
     this.root.append(this.mobileTopBarEl, this.columnEl, this.mobileActionBarEl);
 
     this.gridEl.addEventListener('contextmenu', (e) => {
@@ -576,7 +577,7 @@ export class BoardView {
       if (state.botSide === side) {
         const icon = document.createElement('span');
         icon.className = 'player-bot-icon';
-        icon.innerHTML = BOT_MINI_ICON_SVG;
+        icon.innerHTML = BOT_ICON_SVG;
         icon.setAttribute('aria-hidden', 'true');
         meta.appendChild(icon);
       } else {
@@ -1015,7 +1016,7 @@ export class BoardView {
     this.hideBotSpeech();
     this.botSpeechEl.classList.toggle('is-top', anchor === 'top');
     this.botSpeechEl.classList.toggle('is-bottom', anchor === 'bottom');
-    this.botAvatarEl.innerHTML = BOT_AVATAR_SVG;
+    this.botAvatarEl.innerHTML = BOT_ICON_SVG;
     this.botSpeechNameEl.textContent = botName;
     this.botSpeechEl.hidden = false;
 
@@ -1045,7 +1046,7 @@ export class BoardView {
       const ch = text[idx++];
       this.botSpeechTextEl.textContent += ch;
       if (ch !== ' ' && ch !== '\n' && idx % 2 === 1) {
-        this.cb.onBotSyllable?.(syllable++);
+        this.cb.onBotSyllable?.(syllable++, ch);
       }
       const delay = ch === '.' || ch === '?' || ch === '!' || ch === ',' ? 100 : 34;
       this.botTypeTimer = window.setTimeout(step, delay);

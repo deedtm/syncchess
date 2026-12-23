@@ -295,7 +295,7 @@ class SyncChessApp {
         if (this.phase === 'ingame') this.renderPanel();
       },
       onToggleSandboxMode: () => void this.toggleSandboxSubMode(),
-      onBotSyllable: (step) => this.sound.playBotSyllable(step),
+      onBotSyllable: (step, ch) => this.sound.playBotSyllable(step, ch),
       onConfirmStaged: () => this.confirmStagedMove(),
       onCancelStaged: () => {
         this.stagedConfirmMove = null;
