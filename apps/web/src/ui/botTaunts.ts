@@ -124,8 +124,8 @@ function generateGibberish(locale: Locale): string {
 }
 
 export function pickInGameBotTaunt(locale: Locale): string {
-  // ~20% chance to drop a long chaotic keyboard-smash string
-  if (Math.random() < 0.2) {
+  // ~7% chance to drop a long chaotic keyboard-smash string
+  if (Math.random() < 0.07) {
     return generateGibberish(locale);
   }
   const pool = locale === 'ru' ? IN_GAME_TAUNTS_RU : IN_GAME_TAUNTS_EN;
