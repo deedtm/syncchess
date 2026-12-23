@@ -12,7 +12,6 @@ import { type Locale, difficultyLabel, t } from '../i18n';
 import {
   type AppSettings,
   type BoardPalette,
-  type Chess960SubMode,
   type FlexStyle,
   type GameMode,
   TIMER_PRESETS,
@@ -23,6 +22,7 @@ import { ICONS } from './icons';
 
 export type LobbyScreen = 'select' | 'configure' | 'help' | 'settings';
 export type InGameTab = 'journal' | 'rules' | 'settings';
+export type OnlineSubView = 'hub' | 'join' | 'bot';
 
 const REPO_URL = 'https://github.com/deedtm/syncchess';
 
@@ -30,6 +30,7 @@ export interface PanelViewState {
   phase: 'lobby' | 'ingame';
   lobbyScreen: LobbyScreen;
   selectedMode: GameMode;
+  offlineMenuOpen: boolean;
   settings: AppSettings;
   matchRules: RuleConfig;
   matchMode: GameMode;
@@ -43,11 +44,16 @@ export interface PanelViewState {
   onlineConnecting: boolean;
   onlineStatusText: string | null;
   onlineConnState: ConnectionState;
-  joinByCodeOpen: boolean;
-  botMenuOpen: boolean;
+  onlineSubView: OnlineSubView;
   waitingRoomCode: string | null;
   waitingIsPrivate: boolean;
+  waitingStartedAt: number | null;
+  waitingRules: RuleConfig | null;
+  waitingTimerIdx: number;
+  waitingSidePref: SidePreference;
   copiedNotice: boolean;
+  sandboxSubMode: 'setup' | 'play';
+  sandboxError: string | null;
   pwaCanInstall: boolean;
   pwaInstalled: boolean;
   pwaIsIos: boolean;
@@ -55,18 +61,19 @@ export interface PanelViewState {
 
 export interface PanelCallbacks {
   onSelectMode: (mode: GameMode) => void;
-  onSelectChess960SubMode: (sub: Chess960SubMode) => void;
+  onToggleOfflineMenu: () => void;
   onLobbyNav: (screen: LobbyScreen) => void;
   onBackFromHelp: () => void;
   onSettingsChanged: () => void;
+  onSandboxRulesChanged: () => void;
+  onToggleSandboxSubMode: () => void;
   onStartMatch: () => void;
   onOpenServers: () => void;
   onInstallPwa: () => void;
   onRetryLobbyConnect: () => void;
   onQuickMatch: () => void;
   onCreateFriendGame: () => void;
-  onToggleJoinByCode: () => void;
-  onToggleBotMenu: () => void;
+  onSetOnlineSubView: (view: OnlineSubView) => void;
   onStartServerBot: () => void;
   onAcceptChallenge: (roomId: string) => void;
   onCancelWaiting: () => void;
@@ -160,9 +167,26 @@ function modeTitle(mode: GameMode, loc: Locale): string {
     case 'sandbox': return t(loc, 'modeSandbox');
     case 'hotseat': return t(loc, 'modeHotseat');
     case 'bot': return t(loc, 'modeBot');
-    case 'chess960': return t(loc, 'mode960');
     case 'online': return t(loc, 'modeOnline');
   }
+}
+
+function formatSearchElapsed(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function timerPresetLabel(idx: number, loc: Locale): string {
+  const p = TIMER_PRESETS[idx] ?? TIMER_PRESETS[0];
+  return p.baseSec === 0 ? t(loc, 'timerNone') : p.label;
+}
+
+function sidePrefLabel(pref: SidePreference, loc: Locale): string {
+  if (pref === 'white') return t(loc, 'sideWhite');
+  if (pref === 'black') return t(loc, 'sideBlack');
+  return t(loc, 'sideAuto');
 }
 
 function swapLabel(rules: RuleConfig, loc: Locale): string {
@@ -187,14 +211,17 @@ export class PanelView {
     this.cb = callbacks;
   }
 
+  updateSearchTimer(elapsedMs: number): void {
+    const el = this.root.querySelector<HTMLElement>('#search-elapsed-timer');
+    if (el) el.textContent = formatSearchElapsed(elapsedMs);
+  }
+
   render(state: PanelViewState): void {
     if (state.phase === 'lobby') {
       if (state.lobbyScreen === 'select') this.renderLobbySelect(state);
       else if (state.lobbyScreen === 'configure') {
-        const is960 = state.selectedMode === 'chess960';
-        const effMode: GameMode = is960 ? state.settings.chess960SubMode : state.selectedMode;
-        if (effMode === 'online') this.renderOnlineHub(state, is960);
-        else this.renderLobbyConfigure(state, effMode, is960);
+        if (state.selectedMode === 'online') this.renderOnlineHub(state);
+        else this.renderLobbyConfigure(state, state.selectedMode);
       } else if (state.lobbyScreen === 'help') this.renderLobbyHelp(state);
       else this.renderLobbySettings(state);
     } else {
@@ -202,14 +229,99 @@ export class PanelView {
     }
   }
 
-  private buildRulesCard(state: PanelViewState): HTMLElement {
+  private buildVariantGroup(state: PanelViewState): HTMLElement {
+    const loc = state.settings.locale;
+    const grp = document.createElement('div');
+    grp.className = 'field-group';
+    const lbl = document.createElement('span');
+    lbl.className = 'caption-label';
+    lbl.textContent = t(loc, 'variant');
+    grp.append(
+      lbl,
+      makeSegmented<'classic' | '960'>(
+        [
+          { value: 'classic', label: t(loc, 'variantClassic') },
+          { value: '960', label: t(loc, 'variant960') },
+        ],
+        state.settings.rules.chess960 ? '960' : 'classic',
+        t(loc, 'variant'),
+        (v) => {
+          state.settings.rules.chess960 = v === '960';
+          this.cb.onSettingsChanged();
+        },
+      ),
+    );
+    return grp;
+  }
+
+  private buildMatchSummaryCard(
+    rules: RuleConfig,
+    timerIdx: number,
+    loc: Locale,
+    sidePref?: SidePreference,
+    includeCancelRule = true,
+  ): HTMLElement {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const addKV = (k: string, v: string, cls = '') => {
+      const row = document.createElement('div');
+      row.className = 'kv-row';
+      row.innerHTML = `<span class="kv-key">${k}</span><span class="kv-val ${cls}">${v}</span>`;
+      card.appendChild(row);
+    };
+
+    const selfCapStr = !rules.selfCaptureThreatened
+      ? t(loc, 'disabled')
+      : rules.selfCaptureClash === SelfCaptureClashRule.SelfCapturerSurvives
+        ? t(loc, 'selfCapTwoShort')
+        : t(loc, 'selfCapThreeShort');
+
+    addKV(
+      t(loc, 'variant'),
+      rules.chess960 ? t(loc, 'variant960') : t(loc, 'variantClassic'),
+      rules.chess960 ? 'is-gold' : '',
+    );
+    addKV(t(loc, 'timer'), timerPresetLabel(timerIdx, loc));
+    if (sidePref !== undefined) {
+      addKV(t(loc, 'side'), sidePrefLabel(sidePref, loc));
+    }
+    addKV(
+      t(loc, 'delayedKing'),
+      rules.delayedKingAttack ? t(loc, 'enabled') : t(loc, 'disabled'),
+      rules.delayedKingAttack ? 'is-gold' : '',
+    );
+    addKV(
+      t(loc, 'directSwap'),
+      swapLabel(rules, loc),
+      rules.directSwap === DirectSwapRule.DestroyBoth ? '' : 'is-gold',
+    );
+    addKV(
+      t(loc, 'selfCapture'),
+      selfCapStr,
+      rules.selfCaptureThreatened ? 'is-accent' : '',
+    );
+    if (includeCancelRule) {
+      addKV(
+        t(loc, 'allowCancelPending'),
+        rules.allowCancelPending ? t(loc, 'allowed') : t(loc, 'forbidden'),
+        rules.allowCancelPending ? 'is-mint' : '',
+      );
+    }
+    return card;
+  }
+
+  private buildRulesCard(
+    state: PanelViewState,
+    includeCancelPending: boolean,
+    onChange: () => void = this.cb.onSettingsChanged,
+  ): HTMLElement {
     const loc = state.settings.locale;
     const rulesCard = document.createElement('div');
     rulesCard.className = 'card';
     rulesCard.appendChild(
       makeSwitchRow(t(loc, 'delayedKing'), state.settings.rules.delayedKingAttack, (val) => {
         state.settings.rules.delayedKingAttack = val;
-        this.cb.onSettingsChanged();
+        onChange();
       }),
     );
 
@@ -230,7 +342,7 @@ export class PanelView {
         t(loc, 'directSwap'),
         (v) => {
           state.settings.rules.directSwap = v;
-          this.cb.onSettingsChanged();
+          onChange();
         },
       ),
     );
@@ -239,7 +351,7 @@ export class PanelView {
     rulesCard.appendChild(
       makeSwitchRow(t(loc, 'selfCapture'), state.settings.rules.selfCaptureThreatened, (val) => {
         state.settings.rules.selfCaptureThreatened = val;
-        this.cb.onSettingsChanged();
+        onChange();
       }),
     );
 
@@ -260,19 +372,21 @@ export class PanelView {
           t(loc, 'selfCaptureClash'),
           (v) => {
             state.settings.rules.selfCaptureClash = v;
-            this.cb.onSettingsChanged();
+            onChange();
           },
         ),
       );
       rulesCard.appendChild(clashGrp);
     }
 
-    rulesCard.appendChild(
-      makeSwitchRow(t(loc, 'allowCancelPending'), state.settings.rules.allowCancelPending, (val) => {
-        state.settings.rules.allowCancelPending = val;
-        this.cb.onSettingsChanged();
-      }),
-    );
+    if (includeCancelPending) {
+      rulesCard.appendChild(
+        makeSwitchRow(t(loc, 'allowCancelPending'), state.settings.rules.allowCancelPending, (val) => {
+          state.settings.rules.allowCancelPending = val;
+          onChange();
+        }),
+      );
+    }
     return rulesCard;
   }
 
@@ -302,23 +416,42 @@ export class PanelView {
     const scroll = document.createElement('div');
     scroll.className = 'panel-scroll scroller';
 
-    const cap = document.createElement('span');
-    cap.className = 'caption-label';
-    cap.textContent = t(loc, 'gameMode');
-    scroll.appendChild(cap);
+    // Prominent hero Online button
+    const onlineBtn = document.createElement('button');
+    onlineBtn.type = 'button';
+    onlineBtn.className = 'mode-card is-hero';
+    onlineBtn.innerHTML = `
+      <span class="mode-icon">${ICONS.online}</span>
+      <span class="mode-card-body">
+        <span class="mode-card-title" style="display:block">${t(loc, 'modeOnline')}</span>
+        <span class="mode-card-desc" style="display:block">${t(loc, 'modeOnlineDesc')}</span>
+      </span>
+      <span class="mode-chevron">${ICONS.chevronRight}</span>
+    `;
+    onlineBtn.addEventListener('click', () => this.cb.onSelectMode('online'));
+    scroll.appendChild(onlineBtn);
 
-    const list = document.createElement('div');
-    list.className = 'mode-list';
+    // Collapsible Offline modes section at bottom
+    const offlineSec = document.createElement('div');
+    offlineSec.className = 'offline-section';
 
-    const modes: { id: GameMode; title: string; desc: string; icon: string; accent: string }[] = [
-      { id: 'sandbox', title: t(loc, 'modeSandbox'), desc: t(loc, 'modeSandboxDesc'), icon: ICONS.sandbox, accent: 'var(--accent)' },
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'offline-toggle';
+    toggle.setAttribute('aria-expanded', String(state.offlineMenuOpen));
+    toggle.innerHTML = `<span>${t(loc, 'offlineModes')}</span><span class="offline-toggle-chevron">${ICONS.chevronRight}</span>`;
+    toggle.addEventListener('click', this.cb.onToggleOfflineMenu);
+
+    const offlineList = document.createElement('div');
+    offlineList.className = 'offline-list';
+    if (!state.offlineMenuOpen) offlineList.hidden = true;
+
+    const offlineModes: { id: GameMode; title: string; desc: string; icon: string; accent: string }[] = [
       { id: 'hotseat', title: t(loc, 'modeHotseat'), desc: t(loc, 'modeHotseatDesc'), icon: ICONS.hotseat, accent: 'var(--accent-mint)' },
-      { id: 'bot', title: t(loc, 'modeBot'), desc: t(loc, 'modeBotDesc'), icon: ICONS.bot, accent: 'var(--accent-gold)' },
-      { id: 'chess960', title: t(loc, 'mode960'), desc: t(loc, 'mode960Desc'), icon: ICONS.chess960, accent: 'var(--accent-coral)' },
-      { id: 'online', title: t(loc, 'modeOnline'), desc: t(loc, 'modeOnlineDesc'), icon: ICONS.online, accent: 'var(--accent-violet)' },
+      { id: 'sandbox', title: t(loc, 'modeSandbox'), desc: t(loc, 'modeSandboxDesc'), icon: ICONS.sandbox, accent: 'var(--accent)' },
     ];
 
-    for (const m of modes) {
+    for (const m of offlineModes) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'mode-card';
@@ -332,39 +465,17 @@ export class PanelView {
         <span class="mode-chevron">${ICONS.chevronRight}</span>
       `;
       btn.addEventListener('click', () => this.cb.onSelectMode(m.id));
-      list.appendChild(btn);
+      offlineList.appendChild(btn);
     }
 
-    scroll.appendChild(list);
+    offlineSec.append(toggle, offlineList);
+    scroll.appendChild(offlineSec);
+
     view.append(hdr, scroll);
     this.root.replaceChildren(view);
   }
 
-  private buildChess960FormatGroup(state: PanelViewState): HTMLElement {
-    const loc = state.settings.locale;
-    const fmtGrp = document.createElement('div');
-    fmtGrp.className = 'field-group';
-    const fmtLbl = document.createElement('span');
-    fmtLbl.className = 'caption-label';
-    fmtLbl.textContent = t(loc, 'format');
-    fmtGrp.append(
-      fmtLbl,
-      makeSegmented<Chess960SubMode>(
-        [
-          { value: 'bot', label: t(loc, 'fmtBot') },
-          { value: 'hotseat', label: t(loc, 'fmtHotseat') },
-          { value: 'sandbox', label: t(loc, 'fmtSandbox') },
-          { value: 'online', label: t(loc, 'fmtOnline') },
-        ],
-        state.settings.chess960SubMode,
-        t(loc, 'format'),
-        (sub) => this.cb.onSelectChess960SubMode(sub),
-      ),
-    );
-    return fmtGrp;
-  }
-
-  private renderLobbyConfigure(state: PanelViewState, effMode: GameMode, is960: boolean): void {
+  private renderLobbyConfigure(state: PanelViewState, effMode: GameMode): void {
     const loc = state.settings.locale;
     const view = document.createElement('div');
     view.className = 'panel-view';
@@ -376,37 +487,15 @@ export class PanelView {
     const back = makeIconButton(ICONS.back, t(loc, 'back'), () => this.cb.onLobbyNav('select'));
     const title = document.createElement('h1');
     title.className = 'section-title';
-    title.textContent = is960 ? t(loc, 'mode960') : modeTitle(effMode, loc);
+    title.textContent = modeTitle(effMode, loc);
     left.append(back, title);
     hdr.append(left, makeIconButton(ICONS.help, t(loc, 'help'), () => this.cb.onLobbyNav('help')));
 
     const scroll = document.createElement('div');
     scroll.className = 'panel-scroll scroller';
 
-    if (is960) {
-      scroll.appendChild(this.buildChess960FormatGroup(state));
-    }
-
-    if (effMode === 'bot') {
-      const diffGrp = document.createElement('div');
-      diffGrp.className = 'field-group';
-      const diffLbl = document.createElement('span');
-      diffLbl.className = 'caption-label';
-      diffLbl.textContent = t(loc, 'difficulty');
-      diffGrp.append(
-        diffLbl,
-        makeSegmented<BotDifficulty>(
-          BOT_DIFFICULTIES.map((d) => ({ value: d, label: difficultyLabel(loc, d) })),
-          state.settings.botDifficulty,
-          t(loc, 'botDifficulty'),
-          (v) => {
-            state.settings.botDifficulty = v;
-            this.cb.onSettingsChanged();
-          },
-        ),
-      );
-      scroll.appendChild(diffGrp);
-    }
+    // Top: Classic / Chess960 variant selector (same style as Timer)
+    scroll.appendChild(this.buildVariantGroup(state));
 
     const timerGroup = document.createElement('div');
     timerGroup.className = 'field-group';
@@ -430,32 +519,7 @@ export class PanelView {
     const rulesCap = document.createElement('span');
     rulesCap.className = 'caption-label';
     rulesCap.textContent = t(loc, 'rules');
-    scroll.append(rulesCap, this.buildRulesCard(state));
-
-    if (effMode === 'bot') {
-      const sideGrp = document.createElement('div');
-      sideGrp.className = 'field-group';
-      const sideLbl = document.createElement('span');
-      sideLbl.className = 'caption-label';
-      sideLbl.textContent = t(loc, 'side');
-      sideGrp.append(
-        sideLbl,
-        makeSegmented<SidePreference>(
-          [
-            { value: 'auto', label: t(loc, 'sideAuto') },
-            { value: 'white', label: t(loc, 'sideWhite') },
-            { value: 'black', label: t(loc, 'sideBlack') },
-          ],
-          state.settings.botSidePref,
-          t(loc, 'sidePickAria'),
-          (v) => {
-            state.settings.botSidePref = v;
-            this.cb.onSettingsChanged();
-          },
-        ),
-      );
-      scroll.appendChild(sideGrp);
-    }
+    scroll.append(rulesCap, this.buildRulesCard(state, false));
 
     const modeCap = document.createElement('span');
     modeCap.className = 'caption-label';
@@ -470,14 +534,7 @@ export class PanelView {
         this.cb.onSettingsChanged();
       }),
     );
-    if (effMode === 'sandbox') {
-      modeCard.appendChild(
-        makeSwitchRow(t(loc, 'revealWhite'), state.settings.revealP1InSandbox, (val) => {
-          state.settings.revealP1InSandbox = val;
-          this.cb.onSettingsChanged();
-        }),
-      );
-    } else if (effMode === 'hotseat') {
+    if (effMode === 'hotseat') {
       modeCard.appendChild(
         makeSwitchRow(t(loc, 'autoFlip'), state.settings.autoFlipHotseat, (val) => {
           state.settings.autoFlipHotseat = val;
@@ -497,7 +554,7 @@ export class PanelView {
     this.root.replaceChildren(view);
   }
 
-  private renderOnlineHub(state: PanelViewState, is960: boolean): void {
+  private renderOnlineHub(state: PanelViewState): void {
     const loc = state.settings.locale;
     const view = document.createElement('div');
     view.className = 'panel-view';
@@ -506,13 +563,218 @@ export class PanelView {
     hdr.className = 'panel-header';
     const left = document.createElement('div');
     left.className = 'panel-header-left';
-    const back = makeIconButton(ICONS.back, t(loc, 'back'), () => this.cb.onLobbyNav('select'));
+    const backAction =
+      !state.waitingRoomCode && state.onlineSubView !== 'hub'
+        ? () => this.cb.onSetOnlineSubView('hub')
+        : () => this.cb.onLobbyNav('select');
+    const back = makeIconButton(ICONS.back, t(loc, 'back'), backAction);
     const title = document.createElement('h1');
     title.className = 'section-title';
-    title.textContent = is960 ? t(loc, 'mode960') : t(loc, 'modeOnline');
+    title.textContent =
+      state.waitingRoomCode
+        ? t(loc, 'modeOnline')
+        : state.onlineSubView === 'join'
+          ? t(loc, 'joinRoom')
+          : state.onlineSubView === 'bot'
+            ? t(loc, 'modeBot')
+            : t(loc, 'modeOnline');
     left.append(back, title);
     hdr.append(left, makeIconButton(ICONS.help, t(loc, 'help'), () => this.cb.onLobbyNav('help')));
 
+    const scroll = document.createElement('div');
+    scroll.className = 'panel-scroll scroller';
+
+    // Waiting view (private room created OR random matchmaking search)
+    if (state.waitingRoomCode) {
+      const waitCard = document.createElement('div');
+      waitCard.className = 'waiting-card';
+
+      const wTitle = document.createElement('div');
+      wTitle.className = 'waiting-title';
+      wTitle.textContent = state.waitingIsPrivate
+        ? t(loc, 'roomCreated')
+        : t(loc, 'searchingOpponent');
+
+      const actions = document.createElement('div');
+      actions.className = 'waiting-actions';
+
+      if (state.waitingIsPrivate) {
+        waitCard.appendChild(wTitle);
+        const codeBox = document.createElement('div');
+        codeBox.className = 'room-code-box';
+        codeBox.textContent = state.waitingRoomCode;
+        waitCard.appendChild(codeBox);
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'btn btn-secondary';
+        copyBtn.textContent = t(loc, 'copyLink');
+        copyBtn.addEventListener('click', this.cb.onCopyInvite);
+        actions.appendChild(copyBtn);
+
+        if (state.copiedNotice) {
+          const ok = document.createElement('div');
+          ok.className = 'inline-ok';
+          ok.textContent = t(loc, 'linkCopied');
+          actions.appendChild(ok);
+        }
+      } else {
+        const spinner = document.createElement('div');
+        spinner.className = 'search-spinner';
+        spinner.setAttribute('aria-hidden', 'true');
+        const elapsed = document.createElement('div');
+        elapsed.className = 'search-elapsed';
+        elapsed.id = 'search-elapsed-timer';
+        const elapsedMs = state.waitingStartedAt ? Date.now() - state.waitingStartedAt : 0;
+        elapsed.textContent = formatSearchElapsed(elapsedMs);
+        waitCard.append(spinner, wTitle, elapsed);
+      }
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-danger';
+      cancelBtn.textContent = t(loc, 'cancel');
+      cancelBtn.addEventListener('click', this.cb.onCancelWaiting);
+      actions.appendChild(cancelBtn);
+
+      waitCard.appendChild(actions);
+      scroll.appendChild(waitCard);
+
+      const summaryCap = document.createElement('span');
+      summaryCap.className = 'caption-label';
+      summaryCap.textContent = t(loc, 'matchSettings');
+      scroll.append(
+        summaryCap,
+        this.buildMatchSummaryCard(
+          state.waitingRules ?? state.settings.rules,
+          state.waitingTimerIdx,
+          loc,
+          state.waitingSidePref,
+          true,
+        ),
+      );
+
+      view.append(hdr, scroll);
+      this.root.replaceChildren(view);
+      return;
+    }
+
+    // Full-panel Join-by-code view (replaces entire hub cleanly)
+    if (state.onlineSubView === 'join') {
+      const formCard = document.createElement('form');
+      formCard.className = 'waiting-card';
+
+      const heading = document.createElement('div');
+      heading.className = 'waiting-title';
+      heading.textContent = t(loc, 'enterRoomCode');
+
+      const codeInput = document.createElement('input');
+      codeInput.type = 'text';
+      codeInput.className = 'room-code-input';
+      codeInput.placeholder = 'ABCD12';
+      codeInput.setAttribute('aria-label', t(loc, 'roomCode'));
+      codeInput.maxLength = 12;
+      codeInput.autocomplete = 'off';
+      codeInput.spellcheck = false;
+
+      formCard.append(heading, codeInput);
+
+      if (state.onlineError) {
+        const err = document.createElement('div');
+        err.className = 'inline-error';
+        err.style.inlineSize = '100%';
+        err.setAttribute('role', 'alert');
+        err.textContent = state.onlineError;
+        formCard.appendChild(err);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'waiting-actions';
+
+      const joinBtn = document.createElement('button');
+      joinBtn.type = 'submit';
+      joinBtn.className = 'btn btn-primary btn-lg';
+      joinBtn.textContent = t(loc, 'join');
+      joinBtn.disabled = state.onlineConnState !== 'online' || state.onlineConnecting;
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-ghost';
+      cancelBtn.textContent = t(loc, 'cancel');
+      cancelBtn.addEventListener('click', () => this.cb.onSetOnlineSubView('hub'));
+
+      actions.append(joinBtn, cancelBtn);
+      formCard.appendChild(actions);
+
+      formCard.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const code = codeInput.value.trim().toUpperCase();
+        if (code) this.cb.onAcceptChallenge(code);
+      });
+
+      scroll.appendChild(formCard);
+      view.append(hdr, scroll);
+      this.root.replaceChildren(view);
+      queueMicrotask(() => codeInput.focus());
+      return;
+    }
+
+    // Server Bot sub-view (clean full-panel view)
+    if (state.onlineSubView === 'bot') {
+      if (state.onlineError) {
+        const err = document.createElement('div');
+        err.className = 'inline-error';
+        err.setAttribute('role', 'alert');
+        err.textContent = state.onlineError;
+        scroll.appendChild(err);
+      }
+
+      const diffGrp = document.createElement('div');
+      diffGrp.className = 'field-group';
+      const diffLbl = document.createElement('span');
+      diffLbl.className = 'caption-label';
+      diffLbl.textContent = t(loc, 'botDifficulty');
+      diffGrp.append(
+        diffLbl,
+        makeSegmented<BotDifficulty>(
+          BOT_DIFFICULTIES.map((d) => ({ value: d, label: difficultyLabel(loc, d) })),
+          state.settings.botDifficulty,
+          t(loc, 'botDifficulty'),
+          (v) => {
+            state.settings.botDifficulty = v;
+            this.cb.onSettingsChanged();
+          },
+        ),
+      );
+      scroll.appendChild(diffGrp);
+
+      const summaryCap = document.createElement('span');
+      summaryCap.className = 'caption-label';
+      summaryCap.textContent = t(loc, 'matchSettings');
+      scroll.append(
+        summaryCap,
+        this.buildMatchSummaryCard(
+          state.settings.rules,
+          state.settings.timerOptionIdx,
+          loc,
+          state.settings.onlineSidePref,
+          true,
+        ),
+      );
+
+      const playBotBtn = document.createElement('button');
+      playBotBtn.type = 'button';
+      playBotBtn.className = 'btn btn-primary btn-lg';
+      playBotBtn.disabled = state.onlineConnecting || state.onlineConnState !== 'online';
+      playBotBtn.textContent = t(loc, 'playVsBot');
+      playBotBtn.addEventListener('click', this.cb.onStartServerBot);
+
+      view.append(hdr, scroll, playBotBtn);
+      this.root.replaceChildren(view);
+      return;
+    }
+
+    // Main Online Hub
     const activeSrv = getActiveServer(state.settings);
     const pill = document.createElement('div');
     pill.className = 'server-pill';
@@ -552,61 +814,8 @@ export class PanelView {
     pillActions.appendChild(srvBtn);
     pill.append(pillInfo, pillActions);
 
-    const scroll = document.createElement('div');
-    scroll.className = 'panel-scroll scroller';
-
-    if (state.waitingRoomCode) {
-      const waitCard = document.createElement('div');
-      waitCard.className = 'waiting-card';
-
-      const wTitle = document.createElement('div');
-      wTitle.className = 'waiting-title';
-      wTitle.textContent = state.waitingIsPrivate
-        ? t(loc, 'waitingFriend')
-        : t(loc, 'searchingOpponent');
-
-      const actions = document.createElement('div');
-      actions.className = 'waiting-actions';
-
-      waitCard.appendChild(wTitle);
-      if (state.waitingIsPrivate) {
-        const codeBox = document.createElement('div');
-        codeBox.className = 'room-code-box';
-        codeBox.textContent = state.waitingRoomCode;
-        waitCard.appendChild(codeBox);
-
-        const copyBtn = document.createElement('button');
-        copyBtn.type = 'button';
-        copyBtn.className = 'btn btn-secondary';
-        copyBtn.textContent = t(loc, 'copyLink');
-        copyBtn.addEventListener('click', this.cb.onCopyInvite);
-        actions.appendChild(copyBtn);
-
-        if (state.copiedNotice) {
-          const ok = document.createElement('div');
-          ok.className = 'inline-ok';
-          ok.textContent = t(loc, 'linkCopied');
-          actions.appendChild(ok);
-        }
-      }
-
-      const cancelBtn = document.createElement('button');
-      cancelBtn.type = 'button';
-      cancelBtn.className = 'btn btn-danger';
-      cancelBtn.textContent = t(loc, 'cancel');
-      cancelBtn.addEventListener('click', this.cb.onCancelWaiting);
-      actions.appendChild(cancelBtn);
-
-      waitCard.appendChild(actions);
-      scroll.appendChild(waitCard);
-      view.append(hdr, scroll);
-      this.root.replaceChildren(view);
-      return;
-    }
-
-    if (is960) {
-      scroll.appendChild(this.buildChess960FormatGroup(state));
-    }
+    // Top: Classic / Chess960 variant selector (matching Timer style)
+    scroll.appendChild(this.buildVariantGroup(state));
 
     if (state.onlineError) {
       const err = document.createElement('div');
@@ -638,7 +847,7 @@ export class PanelView {
     const rulesCap = document.createElement('span');
     rulesCap.className = 'caption-label';
     rulesCap.textContent = t(loc, 'rules');
-    scroll.append(rulesCap, this.buildRulesCard(state));
+    scroll.append(rulesCap, this.buildRulesCard(state, true));
 
     const sideGrp = document.createElement('div');
     sideGrp.className = 'field-group';
@@ -668,63 +877,6 @@ export class PanelView {
     srvCap.textContent = t(loc, 'server');
     scroll.append(srvCap, pill);
 
-    if (state.joinByCodeOpen) {
-      const codeCard = document.createElement('div');
-      codeCard.className = 'card';
-      const codeRow = document.createElement('form');
-      codeRow.className = 'code-join-row';
-      const codeInput = document.createElement('input');
-      codeInput.type = 'text';
-      codeInput.className = 'text-input';
-      codeInput.placeholder = t(loc, 'roomCode');
-      codeInput.setAttribute('aria-label', t(loc, 'roomCode'));
-      codeInput.maxLength = 12;
-      const joinBtn = document.createElement('button');
-      joinBtn.type = 'submit';
-      joinBtn.className = 'btn btn-primary btn-sm';
-      joinBtn.textContent = t(loc, 'join');
-      joinBtn.disabled = state.onlineConnState !== 'online';
-      codeRow.append(codeInput, joinBtn);
-      codeRow.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const code = codeInput.value.trim().toUpperCase();
-        if (code) this.cb.onAcceptChallenge(code);
-      });
-      codeCard.appendChild(codeRow);
-      scroll.appendChild(codeCard);
-      queueMicrotask(() => codeInput.focus());
-    }
-
-    if (state.botMenuOpen) {
-      const botCard = document.createElement('div');
-      botCard.className = 'card';
-      const diffGrp = document.createElement('div');
-      diffGrp.className = 'field-group';
-      const diffLbl = document.createElement('span');
-      diffLbl.className = 'field-label';
-      diffLbl.textContent = t(loc, 'botDifficulty');
-      diffGrp.append(
-        diffLbl,
-        makeSegmented<BotDifficulty>(
-          BOT_DIFFICULTIES.map((d) => ({ value: d, label: difficultyLabel(loc, d) })),
-          state.settings.botDifficulty,
-          t(loc, 'botDifficulty'),
-          (v) => {
-            state.settings.botDifficulty = v;
-            this.cb.onSettingsChanged();
-          },
-        ),
-      );
-      const playBotBtn = document.createElement('button');
-      playBotBtn.type = 'button';
-      playBotBtn.className = 'btn btn-primary btn-sm';
-      playBotBtn.disabled = state.onlineConnecting || state.onlineConnState !== 'online';
-      playBotBtn.textContent = t(loc, 'playVsBot');
-      playBotBtn.addEventListener('click', this.cb.onStartServerBot);
-      botCard.append(diffGrp, playBotBtn);
-      scroll.appendChild(botCard);
-    }
-
     const cta = document.createElement('div');
     cta.className = 'online-cta-stack';
 
@@ -732,7 +884,7 @@ export class PanelView {
     findBtn.type = 'button';
     findBtn.className = 'btn btn-primary btn-lg';
     findBtn.disabled = state.onlineConnecting || state.onlineConnState === 'offline';
-    findBtn.textContent = state.onlineConnState === 'connecting' ? t(loc, 'connecting') : t(loc, 'play');
+    findBtn.textContent = state.onlineConnState === 'connecting' ? t(loc, 'connecting') : t(loc, 'findOpponent');
     findBtn.addEventListener('click', this.cb.onQuickMatch);
 
     const subRow = document.createElement('div');
@@ -742,24 +894,22 @@ export class PanelView {
     friendBtn.type = 'button';
     friendBtn.className = 'btn btn-secondary btn-sm';
     friendBtn.disabled = state.onlineConnecting || state.onlineConnState === 'offline';
-    friendBtn.textContent = t(loc, 'withFriend');
+    friendBtn.textContent = t(loc, 'createRoom');
     friendBtn.addEventListener('click', this.cb.onCreateFriendGame);
 
-    const codeToggle = document.createElement('button');
-    codeToggle.type = 'button';
-    codeToggle.className = 'btn btn-secondary btn-sm';
-    codeToggle.setAttribute('aria-expanded', String(state.joinByCodeOpen));
-    codeToggle.textContent = t(loc, 'byCode');
-    codeToggle.addEventListener('click', this.cb.onToggleJoinByCode);
+    const codeBtn = document.createElement('button');
+    codeBtn.type = 'button';
+    codeBtn.className = 'btn btn-secondary btn-sm';
+    codeBtn.textContent = t(loc, 'joinRoom');
+    codeBtn.addEventListener('click', () => this.cb.onSetOnlineSubView('join'));
 
-    const botToggle = document.createElement('button');
-    botToggle.type = 'button';
-    botToggle.className = 'btn btn-secondary btn-sm';
-    botToggle.setAttribute('aria-expanded', String(state.botMenuOpen));
-    botToggle.textContent = t(loc, 'vsBotBtn');
-    botToggle.addEventListener('click', this.cb.onToggleBotMenu);
+    const botBtn = document.createElement('button');
+    botBtn.type = 'button';
+    botBtn.className = 'btn btn-secondary btn-sm';
+    botBtn.textContent = t(loc, 'vsBotBtn');
+    botBtn.addEventListener('click', () => this.cb.onSetOnlineSubView('bot'));
 
-    subRow.append(friendBtn, codeToggle, botToggle);
+    subRow.append(friendBtn, codeBtn, botBtn);
     cta.append(findBtn, subRow);
     view.append(hdr, scroll, cta);
 
@@ -1128,7 +1278,40 @@ export class PanelView {
     closeDrawerBtn.classList.add('drawer-close-btn');
     tablist.appendChild(closeDrawerBtn);
 
-    shell.append(tablist, panelsWrap);
+    if (state.matchMode === 'sandbox') {
+      const bar = document.createElement('div');
+      bar.className = 'sandbox-mode-bar';
+      const isSetup = state.sandboxSubMode === 'setup';
+
+      const meta = document.createElement('div');
+      meta.className = 'sandbox-mode-meta';
+      const mName = document.createElement('span');
+      mName.textContent = t(loc, 'modeSandbox');
+      const pill = document.createElement('span');
+      pill.className = 'sandbox-mode-pill';
+      pill.textContent = t(loc, isSetup ? 'sandboxModeSetup' : 'sandboxModePlay');
+      meta.append(mName, pill);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = isSetup
+        ? 'sandbox-mode-btn is-to-play'
+        : 'sandbox-mode-btn is-to-setup';
+      btn.innerHTML = `${isSetup ? ICONS.check : ICONS.sandbox}<span>${t(loc, isSetup ? 'switchToPlay' : 'switchToSetup')}</span>`;
+      btn.addEventListener('click', this.cb.onToggleSandboxSubMode);
+
+      bar.append(meta, btn);
+      if (state.sandboxError) {
+        const err = document.createElement('div');
+        err.className = 'inline-error';
+        err.setAttribute('role', 'alert');
+        err.textContent = state.sandboxError;
+        bar.appendChild(err);
+      }
+      shell.append(bar, tablist, panelsWrap);
+    } else {
+      shell.append(tablist, panelsWrap);
+    }
     this.root.replaceChildren(shell);
   }
 
@@ -1280,6 +1463,30 @@ export class PanelView {
 
   private fillRulesTab(inner: HTMLElement, state: PanelViewState): void {
     const loc = state.settings.locale;
+    if (state.matchMode === 'sandbox') {
+      const cap = document.createElement('span');
+      cap.className = 'caption-label';
+      cap.textContent = t(loc, 'activeRules');
+      inner.append(cap, this.buildRulesCard(state, false, this.cb.onSandboxRulesChanged));
+
+      const modeCap = document.createElement('span');
+      modeCap.className = 'caption-label';
+      modeCap.textContent = t(loc, 'mode');
+      const modeCard = document.createElement('div');
+      modeCard.className = 'card';
+      modeCard.append(
+        makeSwitchRow(t(loc, 'autoConfirm'), state.settings.autoConfirm, (val) => {
+          state.settings.autoConfirm = val;
+          this.cb.onSettingsChanged();
+        }),
+        makeSwitchRow(t(loc, 'revealWhite'), state.settings.revealP1InSandbox, (val) => {
+          state.settings.revealP1InSandbox = val;
+          this.cb.onSettingsChanged();
+        }),
+      );
+      inner.append(modeCap, modeCard);
+      return;
+    }
     const r = state.matchRules;
     const cap = document.createElement('span');
     cap.className = 'caption-label';

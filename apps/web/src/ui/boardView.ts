@@ -24,6 +24,8 @@ export interface BoardViewState {
   locale: Locale;
   phase: 'lobby' | 'ingame';
   mode: GameMode;
+  setupMode: boolean;
+  sandboxSubMode?: 'setup' | 'play';
   board: BoardState;
   flipped: boolean;
   selectedSq: number;
@@ -72,7 +74,9 @@ export interface BoardCallbacks {
   onLobbyBrushSelect: (piece: Piece | null) => void;
   onFlip: () => void;
   onLobbyReset: () => void;
+  onLobby960?: () => void;
   onLobbyClear: () => void;
+  onToggleSandboxMode?: () => void;
   onConfirmStaged: () => void;
   onCancelStaged: () => void;
   onCancelTentative: () => void;
@@ -201,7 +205,7 @@ export class BoardView {
     this.root.append(this.mobileTopBarEl, this.columnEl, this.mobileActionBarEl);
 
     this.gridEl.addEventListener('contextmenu', (e) => {
-      if (!this.lastState || this.lastState.phase !== 'lobby') return;
+      if (!this.lastState || !this.lastState.setupMode) return;
       e.preventDefault();
       const sq = this.hitTestSquare(e.clientX, e.clientY);
       if (sq >= 0) this.cb.onLobbyRemove(sq);
@@ -309,7 +313,7 @@ export class BoardView {
         img?.classList.remove('is-ghosted');
 
         if (moved) {
-          if (this.lastState.phase === 'lobby') {
+          if (this.lastState.setupMode) {
             if (dropSq < 0) this.cb.onLobbyRemove(src.fromSq);
             else if (dropSq !== src.fromSq) this.cb.onLobbyMove(src.fromSq, dropSq);
           } else if (dropSq >= 0 && dropSq !== src.fromSq) {
@@ -317,7 +321,7 @@ export class BoardView {
           }
           // Dropped back on origin or off-board: keep selection so legal moves stay visible!
         } else {
-          if (this.lastState.phase === 'lobby') {
+          if (this.lastState.setupMode) {
             this.cb.onSquareClick(src.fromSq);
           } else if (src.wasAlreadySelected) {
             this.cb.onClearSelection();
@@ -350,11 +354,15 @@ export class BoardView {
     if (state.phase === 'lobby') {
       this.mobileTopBarEl.hidden = true;
       this.mobileActionBarEl.hidden = true;
-      this.renderLobbyTrays(state);
     } else {
       this.mobileTopBarEl.hidden = false;
       this.mobileActionBarEl.hidden = false;
       this.renderMobileBars(state);
+    }
+
+    if (state.setupMode) {
+      this.renderLobbyTrays(state);
+    } else {
       this.renderPlayerBars(state);
     }
 
@@ -379,7 +387,19 @@ export class BoardView {
     topMenu.setAttribute('aria-label', t(loc, 'menuAria'));
     topMenu.addEventListener('click', this.cb.onToggleDrawer);
 
-    this.mobileTopBarEl.replaceChildren(ticker, topMenu);
+    if (state.mode === 'sandbox' && this.cb.onToggleSandboxMode) {
+      const isSetup = state.sandboxSubMode === 'setup';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = isSetup
+        ? 'mobile-sandbox-toggle is-to-play'
+        : 'mobile-sandbox-toggle is-to-setup';
+      toggle.textContent = t(loc, isSetup ? 'switchToPlay' : 'switchToSetup');
+      toggle.addEventListener('click', this.cb.onToggleSandboxMode);
+      this.mobileTopBarEl.replaceChildren(ticker, toggle, topMenu);
+    } else {
+      this.mobileTopBarEl.replaceChildren(ticker, topMenu);
+    }
 
     const mkAct = (
       iconHtml: string,
@@ -421,7 +441,7 @@ export class BoardView {
     tickB: boolean,
     flipped: boolean,
   ): void {
-    if (this.currentPhase !== 'ingame') return;
+    if (this.currentPhase !== 'ingame' || !this.lastState || this.lastState.setupMode) return;
     const topSide = flipped ? Side.White : Side.Black;
     const botSide = flipped ? Side.Black : Side.White;
     const updateBox = (el: HTMLElement, ms: number, ticking: boolean) => {
@@ -493,8 +513,11 @@ export class BoardView {
         tools.append(
           mkTool(ICONS.flip, t(state.locale, 'flip'), this.cb.onFlip),
           mkTool(ICONS.reset, t(state.locale, 'resetBoard'), this.cb.onLobbyReset),
-          mkTool(ICONS.trash, t(state.locale, 'clearBoard'), this.cb.onLobbyClear),
         );
+        if (this.cb.onLobby960) {
+          tools.appendChild(mkTool(ICONS.chess960, t(state.locale, 'random960'), this.cb.onLobby960));
+        }
+        tools.appendChild(mkTool(ICONS.trash, t(state.locale, 'clearBoard'), this.cb.onLobbyClear));
         bar.appendChild(tools);
       }
       return bar;
@@ -649,7 +672,7 @@ export class BoardView {
     const last = state.lastRound;
     const lastWSq = new Set<number>();
     const lastBSq = new Set<number>();
-    if (last && state.phase === 'ingame') {
+    if (last && !state.setupMode) {
       lastWSq.add(last.whiteMove.from);
       lastWSq.add(moveLandingSquare(Side.White, last.whiteMove));
       lastBSq.add(last.blackMove.from);
@@ -657,7 +680,7 @@ export class BoardView {
     }
 
     const previewMove =
-      state.phase === 'ingame' && state.replayRoundIdx === null
+      !state.setupMode && state.replayRoundIdx === null
         ? (state.stagedConfirmMove ??
           state.tentativeMove ??
           (state.mode === 'sandbox' && state.revealWhitePending ? state.pendingWhite : null))
@@ -708,7 +731,7 @@ export class BoardView {
         else if (inB) cell.classList.add('is-last-b');
         if (sq === wCheckSq || sq === bCheckSq) cell.classList.add('is-check');
         if (
-          state.phase === 'ingame' &&
+          !state.setupMode &&
           state.replayRoundIdx === null &&
           state.activeTurnSide !== null &&
           state.board.koBanSquare[state.activeTurnSide] === sq
@@ -756,7 +779,7 @@ export class BoardView {
         }
 
         const legal = legalMap.get(sq);
-        if (legal && state.phase === 'ingame') {
+        if (legal && !state.setupMode) {
           const isSelf = (legal.flags & MoveFlags.SelfCapture) !== 0;
           const isCap = !isEmptyPiece(p) || (legal.flags & MoveFlags.EnPassant) !== 0;
           if (isCap) {
@@ -774,7 +797,7 @@ export class BoardView {
           if (e.button !== 0 || state.hotseatCurtain) return;
           e.preventDefault();
           const currentPiece = state.board.at(sq);
-          if (state.phase === 'lobby') {
+          if (state.setupMode) {
             if (!isEmptyPiece(currentPiece)) {
               this.dragSource = { kind: 'board', fromSq: sq, piece: currentPiece, wasAlreadySelected: false };
               this.dragStartX = e.clientX;
@@ -808,7 +831,7 @@ export class BoardView {
   }
 
   private renderCurtain(state: BoardViewState): void {
-    if (!state.hotseatCurtain || state.phase !== 'ingame') {
+    if (!state.hotseatCurtain || state.setupMode) {
       this.curtainEl.hidden = true;
       return;
     }

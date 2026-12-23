@@ -7,12 +7,14 @@ import './styles/dialogs.css';
 
 import {
   BoardState,
+  CastleRights,
   EMPTY_PIECE,
   EventFlags,
   GameResult,
   type Move,
   MoveFlags,
   type Piece,
+  PieceType,
   type RoundResolution,
   type RuleConfig,
   Side,
@@ -25,8 +27,10 @@ import {
   generateLegalMovesFrom,
   isEmptyPiece,
   isGameOver,
+  makeSquare,
   opponent,
   randomChess960Id,
+  rankOf,
   validateMove,
 } from '@syncchess/core';
 import {
@@ -54,7 +58,7 @@ import {
 } from './state/settings';
 import { BoardView } from './ui/boardView';
 import { DialogController } from './ui/dialogs';
-import { type InGameTab, type LobbyScreen, PanelView } from './ui/panelView';
+import { type InGameTab, type LobbyScreen, type OnlineSubView, PanelView } from './ui/panelView';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -139,7 +143,6 @@ class SyncChessApp {
   private botRoundId = 0;
   private botMySubmittedMove: Move | null = null;
   private botLocked: Side | null = null;
-  private botMenuOpen = false;
   private onlineBotDifficulty: BotDifficulty | null = null;
   private onlineBotSide: Side | null = null;
   private deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
@@ -166,12 +169,20 @@ class SyncChessApp {
   private onlineResult: GameResult = GameResult.Ongoing;
   private onlineLocked: Side | null = null;
   private onlineMySubmittedMove: Move | null = null;
-  private joinByCodeOpen = false;
+  private onlineSubView: OnlineSubView = 'hub';
   private waitingRoomCode: string | null = null;
   private waitingIsPrivate = false;
+  private waitingStartedAt: number | null = null;
+  private waitingRules: RuleConfig | null = null;
+  private waitingTimerIdx = 0;
+  private waitingSidePref: 'auto' | 'white' | 'black' = 'auto';
   private copiedNotice = false;
   private pendingInviteCode: string | null = null;
   private pendingRejoin: SavedOnlineSession | null = null;
+
+  private offlineMenuOpen = false;
+  private sandboxSubMode: 'setup' | 'play' = 'play';
+  private sandboxError: string | null = null;
 
   private selectedSq = -1;
   private legalMovesForSelected: Move[] = [];
@@ -261,14 +272,26 @@ class SyncChessApp {
       },
       onLobbyReset: () => {
         this.lobbyBoard = BoardState.initial();
+        this.sandboxError = null;
         this.sound.play('notify');
         this.renderBoard();
+        if (this.phase === 'ingame') this.renderPanel();
+      },
+      onLobby960: () => {
+        this.lobbyBoard = BoardState.fromFen(chess960Fen(randomChess960Id()));
+        this.sandboxError = null;
+        this.sound.play('notify');
+        this.renderBoard();
+        if (this.phase === 'ingame') this.renderPanel();
       },
       onLobbyClear: () => {
         this.lobbyBoard = BoardState.empty();
+        this.sandboxError = null;
         this.sound.play('capture');
         this.renderBoard();
+        if (this.phase === 'ingame') this.renderPanel();
       },
+      onToggleSandboxMode: () => void this.toggleSandboxSubMode(),
       onConfirmStaged: () => this.confirmStagedMove(),
       onCancelStaged: () => {
         this.stagedConfirmMove = null;
@@ -315,24 +338,22 @@ class SyncChessApp {
         this.settings.lastMode = mode;
         this.onlineError = null;
         this.waitingRoomCode = null;
+        this.waitingStartedAt = null;
+        this.onlineSubView = 'hub';
         this.copiedNotice = false;
         saveSettings(this.settings);
+        if (mode === 'sandbox') {
+          void this.enterSandbox();
+          return;
+        }
         this.lobbyScreen = 'configure';
-        if (mode === 'online' || (mode === 'chess960' && this.settings.chess960SubMode === 'online')) {
+        if (mode === 'online') {
           void this.ensureOnlineLobbyConnection();
         }
         this.renderPanel();
       },
-      onSelectChess960SubMode: (sub) => {
-        this.settings.chess960SubMode = sub;
-        this.onlineError = null;
-        this.waitingRoomCode = null;
-        saveSettings(this.settings);
-        if (sub === 'online') {
-          void this.ensureOnlineLobbyConnection();
-        } else {
-          this.disconnectWsOnly();
-        }
+      onToggleOfflineMenu: () => {
+        this.offlineMenuOpen = !this.offlineMenuOpen;
         this.renderPanel();
       },
       onLobbyNav: (screen) => {
@@ -340,6 +361,7 @@ class SyncChessApp {
         if (screen === 'select') {
           this.cancelWaitingInternal();
           this.disconnectWsOnly();
+          this.onlineSubView = 'hub';
         }
         this.lobbyScreen = screen;
         this.renderPanel();
@@ -355,21 +377,32 @@ class SyncChessApp {
         saveSettings(this.settings);
         this.renderAll();
       },
+      onSandboxRulesChanged: () => {
+        this.matchRules = { ...this.settings.rules };
+        this.localTransport.session.rules = { ...this.matchRules };
+        if (this.selectedSq >= 0 && this.sandboxSubMode === 'play') {
+          const side = this.activeTurnSide();
+          if (side !== null) {
+            this.legalMovesForSelected = generateLegalMovesFrom(
+              this.activeSessionBoard(),
+              side,
+              this.selectedSq,
+              this.matchRules,
+            );
+          }
+        }
+        saveSettings(this.settings);
+        this.renderAll();
+      },
+      onToggleSandboxSubMode: () => void this.toggleSandboxSubMode(),
       onStartMatch: () => void this.startLocalMatch(),
       onOpenServers: () => this.openServersDialog(),
       onInstallPwa: () => void this.handleInstallPwa(),
       onRetryLobbyConnect: () => void this.ensureOnlineLobbyConnection(true),
       onQuickMatch: () => void this.handleQuickMatch(),
       onCreateFriendGame: () => void this.handleCreateFriendGame(),
-      onToggleJoinByCode: () => {
-        this.joinByCodeOpen = !this.joinByCodeOpen;
-        if (this.joinByCodeOpen) this.botMenuOpen = false;
-        this.onlineError = null;
-        this.renderPanel();
-      },
-      onToggleBotMenu: () => {
-        this.botMenuOpen = !this.botMenuOpen;
-        if (this.botMenuOpen) this.joinByCodeOpen = false;
+      onSetOnlineSubView: (sub) => {
+        this.onlineSubView = sub;
         this.onlineError = null;
         this.renderPanel();
       },
@@ -435,7 +468,7 @@ class SyncChessApp {
       this.pendingInviteCode = roomParam.trim().toUpperCase();
       this.selectedMode = 'online';
       this.lobbyScreen = 'configure';
-      this.joinByCodeOpen = true;
+      this.onlineSubView = 'join';
       window.history.replaceState({}, '', window.location.pathname);
       void this.ensureOnlineLobbyConnection(true);
     } else {
@@ -556,16 +589,127 @@ class SyncChessApp {
       this.wsTransport.cancelChallenge();
     }
     this.waitingRoomCode = null;
+    this.waitingStartedAt = null;
+    this.waitingRules = null;
     this.copiedNotice = false;
     this.onlineConnecting = false;
     saveOnlineSession(null);
   }
 
   private effectiveRulesForStart(): RuleConfig {
-    return {
-      ...this.settings.rules,
-      chess960: this.selectedMode === 'chess960',
-    };
+    return { ...this.settings.rules };
+  }
+
+  private isSetupMode(): boolean {
+    return this.phase === 'lobby' || (this.matchMode === 'sandbox' && this.sandboxSubMode === 'setup');
+  }
+
+  private sanitizeBoardForPlay(src: BoardState): BoardState {
+    const b = src.clone();
+    const wk = b.findKing(Side.White);
+    const bk = b.findKing(Side.Black);
+    let cr = b.castlingRights;
+    if (wk < 0 || rankOf(wk) !== 0) {
+      cr &= ~(CastleRights.WK | CastleRights.WQ);
+    } else {
+      const wrK = b.at(makeSquare(b.castleRookFile[0], 0));
+      if (wrK.side !== Side.White || wrK.type !== PieceType.Rook) cr &= ~CastleRights.WK;
+      const wrQ = b.at(makeSquare(b.castleRookFile[1], 0));
+      if (wrQ.side !== Side.White || wrQ.type !== PieceType.Rook) cr &= ~CastleRights.WQ;
+    }
+    if (bk < 0 || rankOf(bk) !== 7) {
+      cr &= ~(CastleRights.BK | CastleRights.BQ);
+    } else {
+      const brK = b.at(makeSquare(b.castleRookFile[2], 7));
+      if (brK.side !== Side.Black || brK.type !== PieceType.Rook) cr &= ~CastleRights.BK;
+      const brQ = b.at(makeSquare(b.castleRookFile[3], 7));
+      if (brQ.side !== Side.Black || brQ.type !== PieceType.Rook) cr &= ~CastleRights.BQ;
+    }
+    b.castlingRights = cr;
+    b.epSquare = [-1, -1];
+    b.koBanSquare = [-1, -1];
+    b.halfmoveClock = 0;
+    b.fullmoveNumber = 1;
+    b.updateHash();
+    return b;
+  }
+
+  private async enterSandbox(): Promise<void> {
+    this.sound.unlock();
+    this.disconnectWsOnly();
+    this.unsubscribeTransport?.();
+    this.onlineError = null;
+    this.sandboxError = null;
+    this.matchMode = 'sandbox';
+    this.matchRules = { ...this.settings.rules, chess960: false };
+    this.flipped = false;
+    this.hasTimer = false;
+    this.replayRoundIdx = null;
+    this.stagedConfirmMove = null;
+    this.stagedConfirmSide = null;
+    this.hotseatCurtain = false;
+    this.clearSelection();
+
+    const hasBothKings =
+      this.lobbyBoard.findKing(Side.White) >= 0 && this.lobbyBoard.findKing(Side.Black) >= 0;
+
+    if (hasBothKings) {
+      this.sandboxSubMode = 'play';
+      const clean = this.sanitizeBoardForPlay(this.lobbyBoard);
+      this.unsubscribeTransport = this.localTransport.onPacket((p) => this.bindTransportPacket(p));
+      await this.localTransport.connect({
+        roomId: 'local',
+        sidePreference: 'auto',
+        rules: this.matchRules,
+        timeControlSec: 0,
+        incrementSec: 0,
+        startFen: clean.toFen(),
+      });
+    } else {
+      this.sandboxSubMode = 'setup';
+      this.phase = 'ingame';
+      this.inGameTab = 'journal';
+      this.mobileDrawerOpen = false;
+      this.renderAll();
+    }
+  }
+
+  private async toggleSandboxSubMode(): Promise<void> {
+    if (this.matchMode !== 'sandbox') return;
+    if (this.sandboxSubMode === 'play') {
+      this.lobbyBoard = this.activeSessionBoard().clone();
+      this.sandboxSubMode = 'setup';
+      this.sandboxError = null;
+      this.replayRoundIdx = null;
+      this.stagedConfirmMove = null;
+      this.stagedConfirmSide = null;
+      this.clearSelection();
+      this.renderAll();
+      return;
+    }
+
+    // setup -> play
+    if (this.lobbyBoard.findKing(Side.White) < 0 || this.lobbyBoard.findKing(Side.Black) < 0) {
+      this.sandboxError = t(this.settings.locale, 'errNeedBothKings');
+      this.sound.play('error');
+      this.renderPanel();
+      return;
+    }
+
+    this.sandboxError = null;
+    this.sandboxSubMode = 'play';
+    this.matchRules = { ...this.settings.rules };
+    const clean = this.sanitizeBoardForPlay(this.lobbyBoard);
+    this.unsubscribeTransport?.();
+    this.unsubscribeTransport = this.localTransport.onPacket((p) => this.bindTransportPacket(p));
+    await this.localTransport.connect({
+      roomId: 'local',
+      sidePreference: 'auto',
+      rules: this.matchRules,
+      timeControlSec: 0,
+      incrementSec: 0,
+      startFen: clean.toFen(),
+    });
   }
 
   private async handleQuickMatch(): Promise<void> {
@@ -574,11 +718,17 @@ class SyncChessApp {
     const ok = await this.ensureOnlineLobbyConnection();
     if (!ok || !this.wsTransport) return;
     const preset = TIMER_PRESETS[this.settings.timerOptionIdx] ?? TIMER_PRESETS[0];
+    const rules = this.effectiveRulesForStart();
+    this.waitingRules = rules;
+    this.waitingTimerIdx = this.settings.timerOptionIdx;
+    this.waitingSidePref = this.settings.onlineSidePref;
+    this.waitingStartedAt = Date.now();
+    this.onlineSubView = 'hub';
     this.matchMode = 'online';
     this.copiedNotice = false;
     this.wsTransport.quickMatch({
       sidePreference: this.settings.onlineSidePref,
-      rules: this.effectiveRulesForStart(),
+      rules,
       timeControlSec: preset.baseSec,
       incrementSec: preset.incSec,
       playerToken: this.playerToken,
@@ -591,12 +741,18 @@ class SyncChessApp {
     const ok = await this.ensureOnlineLobbyConnection();
     if (!ok || !this.wsTransport) return;
     const preset = TIMER_PRESETS[this.settings.timerOptionIdx] ?? TIMER_PRESETS[0];
+    const rules = this.effectiveRulesForStart();
+    this.waitingRules = rules;
+    this.waitingTimerIdx = this.settings.timerOptionIdx;
+    this.waitingSidePref = this.settings.onlineSidePref;
+    this.waitingStartedAt = Date.now();
+    this.onlineSubView = 'hub';
     this.matchMode = 'online';
     this.copiedNotice = false;
     this.wsTransport.createChallenge({
       isPrivate: true,
       sidePreference: this.settings.onlineSidePref,
-      rules: this.effectiveRulesForStart(),
+      rules,
       timeControlSec: preset.baseSec,
       incrementSec: preset.incSec,
       playerToken: this.playerToken,
@@ -746,6 +902,8 @@ class SyncChessApp {
       case 'challenge_created': {
         this.waitingRoomCode = packet.roomId;
         this.waitingIsPrivate = packet.isPrivate;
+        this.waitingStartedAt = this.waitingStartedAt ?? Date.now();
+        this.onlineSubView = 'hub';
         this.onlineConnecting = false;
         this.copiedNotice = false;
         if (this.wsTransport) {
@@ -797,10 +955,15 @@ class SyncChessApp {
           if (packet.playersConnected < 2) {
             this.waitingRoomCode = packet.roomId;
             this.waitingIsPrivate = packet.isPrivate;
+            this.waitingStartedAt = this.waitingStartedAt ?? Date.now();
+            this.waitingRules = { ...packet.rules };
+            this.onlineSubView = 'hub';
             this.renderPanel();
             return;
           }
           this.waitingRoomCode = null;
+          this.waitingStartedAt = null;
+          this.waitingRules = null;
         } else {
           this.onlineBotDifficulty = null;
           this.onlineBotSide = null;
@@ -973,9 +1136,7 @@ class SyncChessApp {
   private async startLocalMatch(): Promise<void> {
     this.sound.unlock();
     this.onlineError = null;
-    const effMode =
-      this.selectedMode === 'chess960' ? this.settings.chess960SubMode : this.selectedMode;
-    this.matchMode = effMode === 'online' ? 'bot' : effMode;
+    this.matchMode = this.selectedMode === 'online' ? 'hotseat' : this.selectedMode;
     this.matchRules = this.effectiveRulesForStart();
     const preset = TIMER_PRESETS[this.settings.timerOptionIdx] ?? TIMER_PRESETS[0];
 
@@ -1045,10 +1206,12 @@ class SyncChessApp {
     this.onlineMySubmittedMove = null;
     this.onlineBotDifficulty = null;
     this.onlineBotSide = null;
+    this.onlineSubView = 'hub';
+    this.sandboxSubMode = 'play';
+    this.sandboxError = null;
     this.botRoundId += 1;
     this.botMySubmittedMove = null;
     this.botLocked = null;
-    this.botMenuOpen = false;
     this.mobileDrawerOpen = false;
     this.clearSelection();
     this.renderAll();
@@ -1077,9 +1240,10 @@ class SyncChessApp {
   }
 
   private handleSquareClick(sq: number): void {
-    if (this.phase === 'lobby') {
+    if (this.isSetupMode()) {
       if (this.lobbyBrush) {
         this.lobbyBoard.set(sq, this.lobbyBrush);
+        this.sandboxError = null;
         this.sound.play('move');
         this.renderBoard();
       }
@@ -1119,7 +1283,7 @@ class SyncChessApp {
   }
 
   private handlePieceSelect(sq: number): void {
-    if (this.phase !== 'ingame' || this.replayRoundIdx !== null || this.hotseatCurtain || isGameOver(this.activeResult())) {
+    if (this.isSetupMode() || this.replayRoundIdx !== null || this.hotseatCurtain || isGameOver(this.activeResult())) {
       return;
     }
     const side = this.activeTurnSide();
@@ -1321,7 +1485,17 @@ class SyncChessApp {
     const dt = now - this.lastClockTs;
     this.lastClockTs = now;
 
-    if (this.phase !== 'ingame' || !this.hasTimer || isGameOver(this.activeResult())) return;
+    if (
+      this.phase === 'lobby' &&
+      this.waitingRoomCode &&
+      !this.waitingIsPrivate &&
+      this.waitingStartedAt !== null
+    ) {
+      this.panelView.updateSearchTimer(Date.now() - this.waitingStartedAt);
+      return;
+    }
+
+    if (this.isSetupMode() || !this.hasTimer || isGameOver(this.activeResult())) return;
     if (this.replayRoundIdx !== null) return;
 
     const roundNumber = this.activeHistory().length + 1;
@@ -1448,7 +1622,9 @@ class SyncChessApp {
       locale: loc,
       phase: this.phase,
       mode: this.matchMode,
-      board: this.phase === 'lobby' ? this.lobbyBoard : this.activeSessionBoard(),
+      setupMode: this.isSetupMode(),
+      sandboxSubMode: this.sandboxSubMode,
+      board: this.isSetupMode() ? this.lobbyBoard : this.activeSessionBoard(),
       flipped: this.flipped,
       selectedSq: this.selectedSq,
       legalMovesForSelected: this.legalMovesForSelected,
@@ -1523,6 +1699,7 @@ class SyncChessApp {
       phase: this.phase,
       lobbyScreen: this.lobbyScreen,
       selectedMode: this.selectedMode,
+      offlineMenuOpen: this.offlineMenuOpen,
       settings: this.settings,
       matchRules: this.matchRules,
       matchMode: this.matchMode,
@@ -1543,11 +1720,16 @@ class SyncChessApp {
       onlineConnecting: this.onlineConnecting,
       onlineStatusText,
       onlineConnState: this.onlineConnState,
-      joinByCodeOpen: this.joinByCodeOpen,
-      botMenuOpen: this.botMenuOpen,
+      onlineSubView: this.onlineSubView,
       waitingRoomCode: this.waitingRoomCode,
       waitingIsPrivate: this.waitingIsPrivate,
+      waitingStartedAt: this.waitingStartedAt,
+      waitingRules: this.waitingRules,
+      waitingTimerIdx: this.waitingTimerIdx,
+      waitingSidePref: this.waitingSidePref,
       copiedNotice: this.copiedNotice,
+      sandboxSubMode: this.sandboxSubMode,
+      sandboxError: this.sandboxError,
       pwaCanInstall: this.deferredInstallPrompt !== null,
       pwaInstalled: this.pwaInstalled,
       pwaIsIos: this.pwaIsIos,

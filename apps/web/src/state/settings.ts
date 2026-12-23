@@ -9,7 +9,7 @@ import type { SidePreference } from '@syncchess/proto';
 import { type Locale, t } from '../i18n';
 
 export type Chess960SubMode = 'bot' | 'hotseat' | 'sandbox' | 'online';
-export type GameMode = 'sandbox' | 'hotseat' | 'bot' | 'online' | 'chess960';
+export type GameMode = 'online' | 'hotseat' | 'sandbox' | 'bot';
 export type BoardPalette = 'wood' | 'emerald' | 'ocean';
 export type ThemeMode = 'dark' | 'light' | 'system';
 export type FlexStyle = 'soft' | 'balanced' | 'sharp';
@@ -86,7 +86,7 @@ export function defaultSettings(): AppSettings {
     autoConfirm: true,
     autoFlipHotseat: true,
     revealP1InSandbox: false,
-    lastMode: 'sandbox',
+    lastMode: 'online',
     servers: [official],
     activeServerId: official.id,
     onlineSidePref: 'auto',
@@ -137,8 +137,7 @@ export function loadSettings(): AppSettings {
           : SelfCaptureClashRule.DestroyAllThree,
       allowCancelPending:
         typeof rules?.allowCancelPending === 'boolean' ? rules.allowCancelPending : true,
-      // Chess960 is selected as its own top-level game mode, not a rule toggle
-      chess960: false,
+      chess960: Boolean(rules?.chess960),
     };
 
     const locale: Locale = p.locale === 'ru' ? 'ru' : 'en';
@@ -168,12 +167,9 @@ export function loadSettings(): AppSettings {
       autoFlipHotseat: typeof p.autoFlipHotseat === 'boolean' ? p.autoFlipHotseat : true,
       revealP1InSandbox: typeof p.revealP1InSandbox === 'boolean' ? p.revealP1InSandbox : false,
       lastMode:
-        p.lastMode === 'hotseat' ||
-        p.lastMode === 'bot' ||
-        p.lastMode === 'online' ||
-        p.lastMode === 'chess960'
+        p.lastMode === 'hotseat' || p.lastMode === 'sandbox' || p.lastMode === 'online'
           ? p.lastMode
-          : 'sandbox',
+          : 'online',
       servers,
       activeServerId,
       onlineSidePref:
