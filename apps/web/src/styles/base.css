@@ -1,0 +1,136 @@
+@layer reset {
+  html,
+  body,
+  h1,
+  h2,
+  h3,
+  p,
+  figure,
+  blockquote,
+  dl,
+  dd,
+  ul,
+  ol {
+    margin: 0;
+    padding: 0;
+  }
+
+  body,
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  button {
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  table {
+    border-collapse: collapse;
+    border-spacing: 0;
+  }
+
+  img,
+  svg {
+    display: block;
+  }
+}
+
+@layer base {
+  html {
+    box-sizing: border-box;
+    accent-color: var(--accent);
+    background: var(--bg-app);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-variation-settings: "ROND" var(--font-rond);
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    box-sizing: inherit;
+    min-block-size: 100dvh;
+    background:
+      radial-gradient(circle at 18% 12%, color-mix(in oklch, var(--accent) 8%, transparent), transparent 46%),
+      radial-gradient(circle at 84% 88%, color-mix(in oklch, var(--accent-coral) 6%, transparent), transparent 44%),
+      var(--bg-app);
+  }
+
+  :where(button, input, select, a, [tabindex]):focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 3px;
+  }
+
+  :where(button, [role="tab"], input, select) {
+    box-sizing: border-box;
+  }
+
+  div,
+  main,
+  aside,
+  section,
+  header,
+  footer,
+  article,
+  dialog {
+    box-sizing: border-box;
+  }
+
+  .visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  /* Guarantee boolean hidden always hides flex/grid overlays without breaking hidden="until-found" */
+  [hidden]:not([hidden="until-found"]) {
+    display: none !important;
+  }
+
+  .scroller {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  @supports not (scrollbar-color: auto) {
+    .scroller {
+      scrollbar-width: auto;
+    }
+
+    .scroller::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+
+    .scroller::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 999px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+
+    .scroller::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}

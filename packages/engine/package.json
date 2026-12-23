@@ -1,0 +1,14 @@
+{
+  "name": "@syncchess/engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./types": "./types.ts"
+  },
+  "types": "./index.ts",
+  "dependencies": {
+    "@syncchess/core": "*"
+  }
+}

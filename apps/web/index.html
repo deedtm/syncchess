@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#111317" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SyncChess" />
+    <title>SyncChess — Simultaneous Chess</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <style>
+      @font-face {
+        font-family: "Google Sans Flex";
+        src: url("./fonts/GoogleSansFlex.ttf") format("truetype");
+        font-weight: 100 1000;
+        font-stretch: 25% 151%;
+        font-style: oblique -10deg 0deg;
+        font-display: swap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell" id="app">
+      <main class="board-stage" id="board-stage" aria-label="Chess board"></main>
+      <aside class="control-panel" id="control-panel" aria-label="Game controls"></aside>
+    </div>
+
+    <div id="live-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <dialog id="promo-dialog" class="modal-dialog promo-dialog" closedby="any" aria-labelledby="promo-title">
+      <div class="modal-inner">
+        <h1 id="promo-title" class="modal-title">Pawn promotion</h1>
+        <div class="promo-choices" id="promo-choices"></div>
+        <form method="dialog" class="modal-actions">
+          <button type="submit" value="cancel" id="promo-cancel" class="btn btn-ghost">Cancel</button>
+        </form>
+      </div>
+    </dialog>
+
+    <dialog id="gameover-dialog" class="modal-dialog gameover-dialog" closedby="any" aria-labelledby="gameover-title">
+      <div class="modal-inner">
+        <div class="gameover-badge" id="gameover-badge" aria-hidden="true"></div>
+        <h1 id="gameover-title" class="modal-title">Game over</h1>
+        <p class="modal-subtitle" id="gameover-detail"></p>
+        <div class="modal-actions gameover-actions">
+          <button type="button" id="gameover-rematch" class="btn btn-primary" autofocus>New game</button>
+          <button type="button" id="gameover-lobby" class="btn btn-secondary">Menu</button>
+          <form method="dialog">
+            <button type="submit" value="close" id="gameover-close" class="btn btn-ghost">Close</button>
+          </form>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="servers-dialog" class="modal-dialog servers-dialog" closedby="any" aria-labelledby="servers-title">
+      <div class="modal-inner modal-inner-start">
+        <div class="servers-header">
+          <h1 id="servers-title" class="modal-title">Servers</h1>
+          <form method="dialog">
+            <button type="submit" value="close" id="servers-close" class="btn btn-ghost btn-sm">Close</button>
+          </form>
+        </div>
+        <div id="servers-list" class="servers-list scroller"></div>
+        <div class="divider"></div>
+        <form id="server-add-form" class="server-add-form">
+          <div class="field-group">
+            <label for="server-name-input" id="server-name-label" class="field-label">Add custom server</label>
+            <input id="server-name-input" type="text" class="text-input" placeholder="Name (e.g. Our Club)" />
+          </div>
+          <div class="server-add-row">
+            <input id="server-url-input" type="text" class="text-input" placeholder="ws://192.168.1.10:8080" aria-label="WebSocket server address" />
+            <button type="submit" id="server-add-btn" class="btn btn-primary btn-sm">Add</button>
+          </div>
+          <div id="server-add-error" class="inline-error" role="alert" hidden></div>
+          <p class="server-hint"><span id="server-hint-prefix">Self-host:</span> <code>npm run server</code></p>
+        </form>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

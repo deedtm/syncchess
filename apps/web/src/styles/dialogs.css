@@ -1,0 +1,209 @@
+@layer components {
+  .modal-dialog {
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-elevated);
+    max-inline-size: min(92vw, 420px);
+    inline-size: 100%;
+  }
+
+  .modal-dialog[open] {
+    display: block;
+  }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: oklch(8% 0.015 262 / 0.62);
+    backdrop-filter: blur(8px);
+  }
+
+  .modal-inner {
+    padding: 1.4rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    text-align: center;
+  }
+
+  .modal-title {
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .modal-subtitle {
+    font-size: 0.94rem;
+    line-height: 1.45;
+    color: var(--text-secondary);
+  }
+
+  .promo-choices {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.6rem;
+    inline-size: 100%;
+  }
+
+  .promo-btn {
+    aspect-ratio: 1 / 1;
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    border: 1.5px solid var(--border-subtle);
+    display: grid;
+    place-items: center;
+    padding: 0.5rem;
+    transition: background-color 140ms var(--ease-smooth), border-color 140ms var(--ease-smooth), transform 120ms var(--ease-smooth);
+  }
+
+  .promo-btn:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--accent);
+    transform: translateY(-2px);
+  }
+
+  .promo-btn img {
+    inline-size: 90%;
+    block-size: 90%;
+    pointer-events: none;
+  }
+
+  .gameover-badge {
+    inline-size: 56px;
+    block-size: 56px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: color-mix(in oklch, var(--accent-gold) 18%, transparent);
+    color: var(--accent-gold);
+  }
+
+  .modal-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    inline-size: 100%;
+    flex-wrap: wrap;
+  }
+
+  .gameover-actions .btn-primary {
+    flex: 1 1 auto;
+  }
+
+  .servers-dialog {
+    max-inline-size: min(94vw, 460px);
+  }
+
+  .modal-inner-start {
+    align-items: stretch;
+    text-align: start;
+    gap: 0.85rem;
+  }
+
+  .servers-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .servers-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    max-block-size: 240px;
+    overflow-y: auto;
+  }
+
+  .server-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    border: 1.5px solid var(--border-subtle);
+    transition: border-color 140ms var(--ease-smooth), background-color 140ms var(--ease-smooth);
+  }
+
+  .server-item.is-active {
+    border-color: var(--accent);
+    background: color-mix(in oklch, var(--accent) 12%, var(--bg-card));
+  }
+
+  .server-pick-btn {
+    flex: 1;
+    min-inline-size: 0;
+    text-align: start;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+
+  .server-pick-name {
+    font-size: 0.92rem;
+    font-weight: 650;
+    color: var(--text-primary);
+  }
+
+  .server-pick-url {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .server-active-check {
+    color: var(--accent);
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+  }
+
+  .server-del-btn {
+    inline-size: 32px;
+    block-size: 32px;
+    flex: none;
+    color: var(--accent-coral);
+  }
+
+  .server-add-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .server-add-row {
+    display: flex;
+    gap: 0.45rem;
+    align-items: center;
+  }
+
+  .server-add-row .text-input {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .server-hint {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+  }
+
+  .server-hint code {
+    font-size: 0.74rem;
+    padding: 0.1rem 0.35rem;
+    border-radius: 5px;
+    background: var(--bg-card);
+    color: var(--text-secondary);
+  }
+}
