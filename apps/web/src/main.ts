@@ -57,7 +57,7 @@ import {
   saveSettings,
 } from './state/settings';
 import { BoardView } from './ui/boardView';
-import { type BotTauntReason, pickBotWinTaunt } from './ui/botTaunts';
+import { pickInGameBotTaunt } from './ui/botTaunts';
 import { DialogController } from './ui/dialogs';
 import { type InGameTab, type LobbyScreen, type OnlineSubView, PanelView } from './ui/panelView';
 
@@ -144,6 +144,8 @@ class SyncChessApp {
   private botRoundId = 0;
   private botMySubmittedMove: Move | null = null;
   private botLocked: Side | null = null;
+  private lastBotTauntRound = -10;
+  private prevBotLead = 0;
   private onlineBotDifficulty: BotDifficulty | null = null;
   private onlineBotSide: Side | null = null;
   private deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
@@ -224,7 +226,6 @@ class SyncChessApp {
     this.dialogs = new DialogController({
       onRematch: () => this.handleRematch(),
       onLobby: () => this.exitToLobby(),
-      onBotSyllable: (step) => this.sound.playBotSyllable(step),
     });
     this.dialogs.setLocale(this.settings.locale);
 
@@ -294,6 +295,7 @@ class SyncChessApp {
         if (this.phase === 'ingame') this.renderPanel();
       },
       onToggleSandboxMode: () => void this.toggleSandboxSubMode(),
+      onBotSyllable: (step) => this.sound.playBotSyllable(step),
       onConfirmStaged: () => this.confirmStagedMove(),
       onCancelStaged: () => {
         this.stagedConfirmMove = null;
@@ -983,6 +985,9 @@ class SyncChessApp {
         this.botMySubmittedMove = null;
         this.botLocked = null;
         this.botRoundId += 1;
+        this.lastBotTauntRound = -10;
+        this.prevBotLead = 0;
+        this.boardView.hideBotSpeech();
         this.lastClockTs = performance.now();
         this.sound.play('notify');
         this.renderAll();
@@ -1099,6 +1104,11 @@ class SyncChessApp {
         if (this.matchMode === 'bot' && !isGameOver(res.result)) {
           this.scheduleOfflineBotMove();
         }
+        if (!isGameOver(res.result)) {
+          this.maybeTriggerBotTaunt(res);
+        } else {
+          this.boardView.hideBotSpeech();
+        }
         break;
       }
       case 'match_ended': {
@@ -1111,51 +1121,8 @@ class SyncChessApp {
         this.renderAll();
         const title = formatGameResult(packet.result, loc);
         const detail = formatGameResultDetail(packet.result, loc);
-
-        const activeBotSide =
-          this.matchMode === 'bot'
-            ? this.botOpponentSide
-            : this.matchMode === 'online'
-              ? this.onlineBotSide
-              : null;
-        const botDiff =
-          this.matchMode === 'bot'
-            ? this.settings.botDifficulty
-            : this.matchMode === 'online'
-              ? this.onlineBotDifficulty
-              : null;
-        const whiteWon =
-          packet.result === GameResult.WhiteWinsCheckmate ||
-          packet.result === GameResult.WhiteWinsKingCaptured ||
-          packet.result === GameResult.WhiteWinsTimeout ||
-          packet.result === GameResult.WhiteWinsResign;
-        const blackWon =
-          packet.result === GameResult.BlackWinsCheckmate ||
-          packet.result === GameResult.BlackWinsKingCaptured ||
-          packet.result === GameResult.BlackWinsTimeout ||
-          packet.result === GameResult.BlackWinsResign;
-        const botWon =
-          activeBotSide !== null &&
-          ((activeBotSide === Side.White && whiteWon) || (activeBotSide === Side.Black && blackWon));
-
-        let botTaunt: { name: string; text: string } | undefined;
-        if (botWon && botDiff) {
-          const reason: BotTauntReason =
-            packet.result === GameResult.WhiteWinsResign ||
-            packet.result === GameResult.BlackWinsResign
-              ? 'resign'
-              : packet.result === GameResult.WhiteWinsTimeout ||
-                  packet.result === GameResult.BlackWinsTimeout
-                ? 'timeout'
-                : 'win';
-          botTaunt = {
-            name: `${t(loc, 'bot')} · ${difficultyLabel(loc, botDiff)}`,
-            text: pickBotWinTaunt(loc, reason),
-          };
-        }
-
-        this.announce(botTaunt ? `${title} ${detail} ${botTaunt.text}` : `${title} ${detail}`);
-        this.dialogs.showGameOver(title, detail, botTaunt);
+        this.announce(`${title} ${detail}`);
+        this.dialogs.showGameOver(title, detail);
         break;
       }
       case 'error': {
@@ -1257,6 +1224,9 @@ class SyncChessApp {
     this.botRoundId += 1;
     this.botMySubmittedMove = null;
     this.botLocked = null;
+    this.lastBotTauntRound = -10;
+    this.prevBotLead = 0;
+    this.boardView.hideBotSpeech();
     this.mobileDrawerOpen = false;
     this.clearSelection();
     this.renderAll();
@@ -1273,8 +1243,71 @@ class SyncChessApp {
     document.documentElement.classList.toggle('is-mobile-locked', this.phase === 'ingame');
   }
 
+  private maybeTriggerBotTaunt(res: RoundResolution): void {
+    const botSide =
+      this.matchMode === 'bot'
+        ? this.botOpponentSide
+        : this.matchMode === 'online'
+          ? this.onlineBotSide
+          : null;
+    const botDiff =
+      this.matchMode === 'bot'
+        ? this.settings.botDifficulty
+        : this.matchMode === 'online'
+          ? this.onlineBotDifficulty
+          : null;
+    if (botSide === null || !botDiff) return;
+
+    const board = this.activeSessionBoard();
+    const vals: Record<PieceType, number> = {
+      [PieceType.None]: 0,
+      [PieceType.Pawn]: 1,
+      [PieceType.Knight]: 3,
+      [PieceType.Bishop]: 3,
+      [PieceType.Rook]: 5,
+      [PieceType.Queen]: 9,
+      [PieceType.King]: 0,
+    };
+    let botMat = 0;
+    let humanMat = 0;
+    for (let sq = 0; sq < 64; sq++) {
+      const p = board.at(sq);
+      if (isEmptyPiece(p)) continue;
+      if (p.side === botSide) botMat += vals[p.type];
+      else humanMat += vals[p.type];
+    }
+
+    const botLead = botMat - humanMat;
+    const gained = botLead - this.prevBotLead;
+    this.prevBotLead = botLead;
+
+    const isWinning =
+      botLead >= 2 ||
+      (botLead >= 1 &&
+        gained > 0 &&
+        (res.events & (EventFlags.WhiteInCheck | EventFlags.BlackInCheck)) !== 0);
+    if (!isWinning || res.roundNumber < 2) return;
+
+    const isFirstTaunt = this.lastBotTauntRound < 0;
+    if (!isFirstTaunt && res.roundNumber - this.lastBotTauntRound < 4) return;
+
+    const chance = isFirstTaunt && botLead >= 2 ? 0.85 : gained >= 2 ? 0.55 : 0.35;
+    if (Math.random() > chance) return;
+
+    this.lastBotTauntRound = res.roundNumber;
+    const loc = this.settings.locale;
+    const name = `${t(loc, 'bot')} · ${difficultyLabel(loc, botDiff)}`;
+    const text = pickInGameBotTaunt(loc);
+    const anchor: 'top' | 'bottom' =
+      (botSide === Side.Black) !== this.flipped ? 'top' : 'bottom';
+    this.boardView.showBotSpeech(name, text, anchor);
+  }
+
   private handleRematch(): void {
     this.dialogs.closeAll();
+    this.lastBotTauntRound = -10;
+    this.prevBotLead = 0;
+    this.boardView.hideBotSpeech();
     if (this.matchMode === 'online' && this.wsTransport) {
       this.wsTransport.requestRematch();
     } else {

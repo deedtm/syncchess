@@ -18,7 +18,7 @@ import {
 } from '@syncchess/core';
 import { type Locale, t } from '../i18n';
 import type { GameMode } from '../state/settings';
-import { BOT_MINI_ICON_SVG } from './botTaunts';
+import { BOT_AVATAR_SVG, BOT_MINI_ICON_SVG } from './botTaunts';
 import { ICONS } from './icons';
 
 export interface BoardViewState {
@@ -79,6 +79,7 @@ export interface BoardCallbacks {
   onLobby960?: () => void;
   onLobbyClear: () => void;
   onToggleSandboxMode?: () => void;
+  onBotSyllable?: (step: number) => void;
   onConfirmStaged: () => void;
   onCancelStaged: () => void;
   onCancelTentative: () => void;
@@ -152,6 +153,12 @@ export class BoardView {
   private gridEl!: HTMLElement;
   private animLayerEl!: HTMLElement;
   private curtainEl!: HTMLElement;
+  private botSpeechEl!: HTMLElement;
+  private botAvatarEl!: HTMLElement;
+  private botSpeechNameEl!: HTMLElement;
+  private botSpeechTextEl!: HTMLElement;
+  private botTypeTimer: number | null = null;
+  private botHideTimer: number | null = null;
 
   private dragGhostEl: HTMLImageElement | null = null;
   private dragSource:
@@ -203,7 +210,26 @@ export class BoardView {
     this.boardFrameEl.append(this.gridEl, this.animLayerEl, this.curtainEl);
 
     this.bottomBarEl = document.createElement('div');
-    this.columnEl.append(this.topBarEl, this.boardFrameEl, this.bottomBarEl);
+
+    this.botSpeechEl = document.createElement('div');
+    this.botSpeechEl.className = 'bot-speech-popover is-top';
+    this.botSpeechEl.setAttribute('role', 'status');
+    this.botSpeechEl.setAttribute('aria-live', 'polite');
+    this.botSpeechEl.hidden = true;
+    this.botAvatarEl = document.createElement('div');
+    this.botAvatarEl.className = 'bot-avatar';
+    this.botAvatarEl.setAttribute('aria-hidden', 'true');
+    const bubble = document.createElement('div');
+    bubble.className = 'bot-bubble';
+    this.botSpeechNameEl = document.createElement('span');
+    this.botSpeechNameEl.className = 'bot-bubble-name';
+    this.botSpeechTextEl = document.createElement('p');
+    this.botSpeechTextEl.className = 'bot-bubble-text';
+    bubble.append(this.botSpeechNameEl, this.botSpeechTextEl);
+    this.botSpeechEl.append(this.botAvatarEl, bubble);
+    this.botSpeechEl.addEventListener('click', () => this.hideBotSpeech());
+
+    this.columnEl.append(this.topBarEl, this.boardFrameEl, this.bottomBarEl, this.botSpeechEl);
     this.root.append(this.mobileTopBarEl, this.columnEl, this.mobileActionBarEl);
 
     this.gridEl.addEventListener('contextmenu', (e) => {
@@ -363,6 +389,7 @@ export class BoardView {
     }
 
     if (state.setupMode) {
+      this.hideBotSpeech();
       this.renderLobbyTrays(state);
     } else {
       this.renderPlayerBars(state);
@@ -968,5 +995,61 @@ export class BoardView {
       for (const img of hiddenImgs) img.style.visibility = '';
       this.animLayerEl.innerHTML = '';
     }, totalMs + 80);
+  }
+
+  hideBotSpeech(): void {
+    if (this.botTypeTimer !== null) {
+      window.clearTimeout(this.botTypeTimer);
+      this.botTypeTimer = null;
+    }
+    if (this.botHideTimer !== null) {
+      window.clearTimeout(this.botHideTimer);
+      this.botHideTimer = null;
+    }
+    this.botAvatarEl.classList.remove('is-talking');
+    this.botSpeechTextEl.classList.remove('is-typing');
+    this.botSpeechEl.hidden = true;
+  }
+
+  showBotSpeech(botName: string, text: string, anchor: 'top' | 'bottom'): void {
+    this.hideBotSpeech();
+    this.botSpeechEl.classList.toggle('is-top', anchor === 'top');
+    this.botSpeechEl.classList.toggle('is-bottom', anchor === 'bottom');
+    this.botAvatarEl.innerHTML = BOT_AVATAR_SVG;
+    this.botSpeechNameEl.textContent = botName;
+    this.botSpeechEl.hidden = false;
+
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (reduceMotion) {
+      this.botSpeechTextEl.textContent = text;
+      this.botHideTimer = window.setTimeout(() => this.hideBotSpeech(), 4800);
+      return;
+    }
+
+    this.botSpeechTextEl.textContent = '';
+    this.botAvatarEl.classList.add('is-talking');
+    this.botSpeechTextEl.classList.add('is-typing');
+    let idx = 0;
+    let syllable = 0;
+    const step = () => {
+      if (idx >= text.length) {
+        this.botTypeTimer = null;
+        this.botAvatarEl.classList.remove('is-talking');
+        this.botSpeechTextEl.classList.remove('is-typing');
+        this.botHideTimer = window.setTimeout(() => this.hideBotSpeech(), 4200);
+        return;
+      }
+      const ch = text[idx++];
+      this.botSpeechTextEl.textContent += ch;
+      if (ch !== ' ' && ch !== '\n' && idx % 2 === 1) {
+        this.cb.onBotSyllable?.(syllable++);
+      }
+      const delay = ch === '.' || ch === '?' || ch === '!' || ch === ',' ? 100 : 34;
+      this.botTypeTimer = window.setTimeout(step, delay);
+    };
+    this.botTypeTimer = window.setTimeout(step, 90);
   }
 }

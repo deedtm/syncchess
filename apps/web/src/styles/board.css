@@ -1,5 +1,6 @@
 @layer components {
   .board-column {
+    position: relative;
     inline-size: min(100%, 720px, calc(100dvh - 176px));
     display: flex;
     flex-direction: column;
@@ -127,7 +128,154 @@
     display: inline-grid;
     place-items: center;
     flex: none;
-    color: var(--accent-gold);
+    color: var(--accent-mint);
+  }
+
+  /* Floating non-jumping in-game bot speech bubble */
+  @keyframes bot-pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes bot-talk-bob {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    25% { transform: translateY(-2.5px) rotate(-3deg); }
+    75% { transform: translateY(-1px) rotate(3deg); }
+  }
+
+  @keyframes bot-talk-jaw {
+    0%, 100% { transform: scaleY(0.75); }
+    50% { transform: scaleY(1.45); }
+  }
+
+  @keyframes bot-antenna-glow {
+    0%, 100% { opacity: 0.72; }
+    50% { opacity: 1; filter: drop-shadow(0 0 6px var(--accent-mint)); }
+  }
+
+  .bot-speech-popover {
+    position: absolute;
+    inset-inline-start: 0.65rem;
+    max-inline-size: min(360px, calc(100% - 1.3rem));
+    z-index: 30;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--radius-lg);
+    background: color-mix(in oklch, var(--bg-panel) 95%, transparent);
+    border: 1.5px solid color-mix(in oklch, var(--accent-mint) 55%, var(--border-strong));
+    box-shadow: var(--shadow-elevated);
+    backdrop-filter: blur(10px);
+    cursor: pointer;
+    animation: bot-pop-in 180ms var(--ease-smooth);
+  }
+
+  .bot-speech-popover.is-top {
+    top: 56px;
+  }
+
+  .bot-speech-popover.is-bottom {
+    bottom: 56px;
+  }
+
+  .bot-speech-popover::before {
+    content: "";
+    position: absolute;
+    left: 24px;
+    inline-size: 10px;
+    block-size: 10px;
+    background: var(--bg-panel);
+    transform: rotate(45deg);
+  }
+
+  .bot-speech-popover.is-top::before {
+    top: -6px;
+    border-inline-start: 1.5px solid color-mix(in oklch, var(--accent-mint) 55%, var(--border-strong));
+    border-block-start: 1.5px solid color-mix(in oklch, var(--accent-mint) 55%, var(--border-strong));
+  }
+
+  .bot-speech-popover.is-bottom::before {
+    bottom: -6px;
+    border-inline-end: 1.5px solid color-mix(in oklch, var(--accent-mint) 55%, var(--border-strong));
+    border-block-end: 1.5px solid color-mix(in oklch, var(--accent-mint) 55%, var(--border-strong));
+  }
+
+  .bot-avatar {
+    flex: none;
+    inline-size: 48px;
+    block-size: 48px;
+    transform-origin: center bottom;
+  }
+
+  .bot-avatar svg {
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+  }
+
+  .bot-mouth {
+    transform-origin: 32px 46px;
+  }
+
+  .bot-avatar.is-talking {
+    animation: bot-talk-bob 0.34s ease-in-out infinite;
+  }
+
+  .bot-avatar.is-talking .bot-mouth {
+    animation: bot-talk-jaw 0.16s ease-in-out infinite;
+  }
+
+  .bot-avatar.is-talking .bot-antenna-dot {
+    animation: bot-antenna-glow 0.4s ease-in-out infinite;
+  }
+
+  .bot-bubble {
+    flex: 1;
+    min-inline-size: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .bot-bubble-name {
+    font-size: 0.7rem;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--accent-mint);
+  }
+
+  .bot-bubble-text {
+    font-size: 0.88rem;
+    line-height: 1.38;
+    font-weight: 560;
+    color: var(--text-primary);
+    min-block-size: 1.35em;
+    overflow-wrap: anywhere;
+  }
+
+  .bot-bubble-text.is-typing::after {
+    content: "▌";
+    color: var(--accent-mint);
+    margin-inline-start: 2px;
+    animation: bot-antenna-glow 0.6s steps(2, start) infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bot-speech-popover,
+    .bot-avatar.is-talking,
+    .bot-avatar.is-talking .bot-mouth,
+    .bot-avatar.is-talking .bot-antenna-dot,
+    .bot-bubble-text.is-typing::after {
+      animation: none;
+    }
   }
 
   .player-name {
